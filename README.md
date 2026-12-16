@@ -1,0 +1,134 @@
+# netwatch
+
+Watches a home's internet line all day and shows it live, with the evidence an Italian
+provider (TIM, here) asks for when the line drops or is slow. It runs in a Docker container:
+Python, with icmplib for the pings, dnspython for DNS and aiohttp for the HTTPS probes, the
+speed tests and the web server. The pages are built with IBM's Carbon design system and Carbon
+Charts.
+
+- **Live:** http://localhost:8095. Whether the internet is up, the last 24 hours as one line
+  that breaks where it dropped, every speed test against the plan, every ping as it happens,
+  and what happened.
+- **Report:** http://localhost:8095/report. Today, 7 or 30 days, one line for each day: every
+  drop with its length, the hours they fall in, speed against the plan, and a message in
+  Italian to copy and send to TIM. "Save as PDF" prints it in the light theme, ready to attach
+  to a complaint; beside the message, a pointer to AGCOM's MisuraInternet (below).
+
+Why they look as they do is in `docs\design.md`.
+
+Both pages are in English and Italian and have a light and a dark theme. The switches are in
+the settings at the right of the header: the language, and Auto, Light or Dark (Auto follows
+the system). This browser remembers the choice. The words are in `app\static\i18n.js`, and a
+test fails if a word is missing in either language.
+
+**Alerts:** in the same settings, Alerts → On, then allow the browser's prompt. A system
+notification comes when the internet drops, when it is back, and when TIM gives the line a new
+public IP. Only while a Live tab is open somewhere in the browser; no alert can reach a phone
+during a drop, since there is no internet to send it over.
+
+## Running it
+
+Copy `netwatch.config.example.json` to `netwatch.config.json` and make it yours: your router's
+address, your plan's speeds, any DNS server of your own. `netwatch.config.json` is ignored by
+git, so your addresses never reach the repository. Without it, netwatch runs with the example.
+`plan.router` and `plan.bras` are optional: what the router's log names at each drop, for the
+message to TIM.
+
+Then, from this folder: `docker compose up -d --build`. The container restarts by itself
+(`restart: unless-stopped`) and starts with Docker Desktop, which starts when you sign in to
+Windows. To stop it: `docker compose down`.
+
+The page is open on this machine alone. To open it on a phone too, change the port in
+`compose.yaml` from `127.0.0.1:8095:8095` to `8095:8095`.
+
+## What it measures
+
+Edit `netwatch.config.json`, then run `docker compose up -d --build`.
+
+- **Ping, every second:** the router (and any other machine of the home's listed as `lan`),
+  and 1.1.1.1, 8.8.8.8 and 9.9.9.9.
+  - An **outage** is every internet target silent for 4 seconds or more.
+  - If the router still answers, the outage is the line's ("line"). If not, it is the home
+    network's ("local").
+  - During each outage a traceroute records where the path stops.
+  - When nothing was measured, the pages say why: netwatch was restarting or was off, or the
+    computer was asleep. A restart takes a few seconds and says nothing of the line.
+- **TCP connection, every 10 s:** to the three internet targets.
+- **DNS, every 30 s:** the same question asked of each server listed (the example: the router,
+  Cloudflare and Google).
+- **HTTPS, every minute:** the addresses listed, timed step by step.
+- **Speed test, every 15 minutes:** one download alone, four downloads at once and four
+  uploads at once, to Cloudflare. They use about 16 GB a day; raise `speed.everyMin` to use
+  less.
+  - Cloudflare limits how much one line downloads. When it refuses (HTTP 429) it says how long
+    to wait, and netwatch waits that long, a restart included (the `speed-rest` event). The
+    live page says so under the last test, since a refused download is no point on the chart.
+  - A restart never adds a test: the first one after it comes 15 minutes after the last.
+- **Public IP, every 30 s:** read from `https://1.1.1.1/cdn-cgi/trace`. TIM gives the line a
+  new address each time it opens a new PPPoE session, so a new one proves the line dropped,
+  even when the drop was too short to lose a ping. The changes are on both pages and in the
+  message to TIM (`ip` events).
+
+From inside Docker, the router answers about 3 ms slower than it does from Windows. That is
+Docker's network, not the Wi-Fi.
+
+## The data
+
+Everything is in one SQLite database, `netwatch.db`: a table per kind of measurement (`ping`,
+`tcp`, `dns`, `http`, `speed`, `system`) and `events` for outages, traceroutes and gaps. Every
+row has `ts`, in milliseconds since 1970 (UTC). A ping that got no answer has `rtt_ms` NULL.
+
+- The live database is in the Docker volume `netwatch_netwatch-db`, not in this folder. SQLite
+  is not safe on a folder Docker Desktop shares from Windows.
+- Once a day the monitor writes a whole copy to `data\netwatch.db`, which you can open with any
+  SQLite tool (DB Browser for SQLite, `sqlite3`, Python). The first copy is a minute after
+  the container starts.
+- Rows older than `keepDays` (90) are deleted, also once a day.
+- The report's numbers go to `data\report-7.json` and `data\summary.json`.
+
+The CSV day folders the earlier versions wrote (`data\YYYY-MM-DD\`) were read into the database
+once. The `imported` table lists them, and they are never read again. They can be deleted.
+
+To query the live database, open a SQLite prompt in the container (`-readonly`, so a query
+never changes anything):
+
+```
+docker exec -it netwatch sqlite3 -readonly -box /app/db/netwatch.db
+```
+
+For example, lost pings per target in the last hour:
+
+```
+select target, count(*) pings, sum(rtt_ms is null) lost, round(avg(rtt_ms), 1) avg_ms
+  from ping where ts > (unixepoch() - 3600) * 1000 group by target;
+```
+
+`datetime(ts / 1000, 'unixepoch', 'localtime')` turns a `ts` into Italian time. `.tables` lists
+the tables and `.quit` leaves.
+
+How fast it grows: about 18,000 rows an hour (5 pings a second), about 20 MB a day. The 90
+days it keeps come to about 1.8 GB, and the copy in `data\` to as much again.
+
+## MisuraInternet
+
+AGCOM's own speed test (https://www.misurainternet.it/), free, with SPID. Its certificate is
+what TIM has to answer to: below the plan's guaranteed speed, it lets you complain and, if
+nothing changes, leave without a penalty. Its program, Ne.Me.Sys, has to run on a computer
+wired to the router by Ethernet with Wi-Fi off, over two sessions some 45 days apart.
+netwatch's numbers are evidence, not a certificate.
+
+## The code
+
+- `app\netwatch\`: the program.
+  - `monitor.py` runs the probes.
+  - `db.py` is the database: written by a thread that commits once a second.
+  - `live.py` is the live stream.
+  - `aggregate.py` counts the report's numbers.
+  - `web.py` is the server.
+- `app\static\`: the two pages. `common.js` is what both use, `figures.js` draws the lines,
+  `i18n.js` holds every word.
+- `app\tests\`: the tests. Run them with `docker build --target test .`.
+
+## License
+
+MIT: see `LICENSE`.

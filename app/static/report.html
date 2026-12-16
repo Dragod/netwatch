@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="reportTitle">netwatch</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/carbon.css">
+<link rel="stylesheet" href="/static/vendor/charts.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="cds--g10">
+<div class="nw-top" id="top">
+  <header class="cds--header" aria-label="netwatch">
+    <a class="cds--skip-to-content" href="#main-content" tabindex="0" data-i18n="skip">Skip to the page</a>
+    <a class="cds--header__name" href="/">netwatch</a>
+    <nav class="cds--header__nav" aria-label="Pages" data-i18n-aria="pages">
+      <ul class="cds--header__menu-bar">
+        <li><a class="cds--header__menu-item" href="/"><span data-i18n="navLive">Live</span></a></li>
+        <li><a class="cds--header__menu-item" href="/report" aria-current="page"><span data-i18n="navReport">Report</span></a></li>
+      </ul>
+    </nav>
+    <div class="cds--header__global" id="header-global"></div>
+  </header>
+  <section class="nw-band" id="main-content" tabindex="-1">
+    <div class="nw-wrap">
+      <div class="nw-band-top">
+        <p class="nw-period" id="period" role="status" data-i18n="counting">Counting…</p>
+        <div id="days"></div>
+      </div>
+      <h1 class="nw-verdict" id="verdict"></h1>
+      <div class="nw-lead-row">
+        <p class="nw-lead" id="verdict-sub"></p>
+        <div class="nw-band-acts">
+          <button type="button" class="cds--btn cds--btn--tertiary cds--btn--md nw-copy" data-i18n="copyTim" hidden>Copy the message for TIM</button>
+          <button type="button" class="cds--btn cds--btn--ghost cds--btn--md nw-print" id="print" data-i18n="printBtn" hidden>Save as PDF</button>
+        </div>
+      </div>
+      <div class="nw-days" id="days-figure"></div>
+      <div class="nw-legend" id="days-legend"></div>
+    </div>
+    <dl class="nw-wrap nw-facts nw-facts--five" id="facts"></dl>
+  </section>
+</div>
+<main class="nw-wrap nw-main" id="rest" hidden>
+  <section class="nw-section" aria-labelledby="out-h">
+    <div class="nw-side">
+      <h2 id="out-h" data-i18n="outagesH">Every drop</h2>
+      <p class="nw-note" id="out-note"></p>
+      <p class="nw-note" id="gaps"></p>
+    </div>
+    <div class="nw-body">
+      <div id="outages"></div><div id="outages-older"></div><div id="hours-table"></div>
+      <div class="nw-part nw-sessions">
+        <h3 class="nw-h3 nw-part-h" data-i18n="ipListH">Sessions TIM opened again</h3>
+        <p class="nw-note" data-i18n="ipListNote"></p>
+        <div id="sessions"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="nw-section" aria-labelledby="speed-h">
+    <div class="nw-side">
+      <h2 id="speed-h" data-i18n="speedH">Speed</h2>
+      <p class="nw-note" id="speed-note"></p>
+    </div>
+    <div class="nw-body">
+      <div id="speeds" class="nw-panels"></div>
+      <div id="speeds-table"></div>
+    </div>
+  </section>
+
+  <section class="nw-section" aria-labelledby="more-h">
+    <div class="nw-side"><h2 id="more-h" data-i18n="moreH">In more detail</h2></div>
+    <div class="nw-body" id="more"></div>
+  </section>
+
+  <section class="nw-section" aria-labelledby="tim-h">
+    <div class="nw-side">
+      <h2 id="tim-h" data-i18n="timH">The message for TIM</h2>
+      <p class="nw-note" data-i18n="timNote">In Italian, ready to paste.</p>
+      <p class="nw-note nw-misura" id="misura"></p>
+      <button type="button" class="cds--btn cds--btn--primary cds--btn--md nw-copy" data-i18n="copyTim">Copy the message for TIM</button>
+    </div>
+    <div class="nw-body"><div class="nw-letter" id="tim" lang="it"></div></div>
+  </section>
+  <p class="nw-footer" id="footer"></p>
+</main>
+<div class="nw-tip" id="tip" role="tooltip" hidden></div>
+<script src="/static/vendor/charts.js"></script>
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/figures.js"></script>
+<script src="/static/report.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+data
+README.md
+app/**/__pycache__
+app/.pytest_cache
+docs
+.git
+private

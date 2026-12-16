@@ -1,0 +1,243 @@
+/* What netwatch adds to Carbon: the layout of its two pages and the line they are about, in
+   Carbon's own tokens, type and colours. Why it looks as it does: docs/design.md. */
+body { margin: 0; min-block-size: 100vh; background: var(--cds-background); color: var(--cds-text-primary); }
+h1, h2, h3, p, dl, dd, ol, figure { margin: 0; }
+.nw-wrap { max-inline-size: 99rem; margin-inline: auto; padding-inline: 2rem; box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* ---- The band: the page's own theme on Carbon's first layer. The state of the line is told by
+   its words, by the line drawn, and by one stripe of Carbon's support colours: never by painting
+   the whole top (a full band of blue was too much to look at for long). ---- */
+.cds--g10 .nw-top { --band: var(--cds-layer-01, #ffffff); --band-area: #a6c8ff; --line: #0f62fe; --drop: #da1e28; --quiet: #a8a8a8;
+  --state-up: #24a148; --state-poor: #f1c21b; --state-down: #da1e28; --state-unknown: #8d8d8d; }
+.cds--g100 .nw-top { --band: var(--cds-layer-01, #262626); --band-area: #0043ce; --line: #78a9ff; --drop: #ff8389; --quiet: #6f6f6f;
+  --state-up: #42be65; --state-poor: #f1c21b; --state-down: #fa4d56; --state-unknown: #8d8d8d; }
+.nw-top { --state: var(--state-unknown); background: var(--band); color: var(--cds-text-primary);
+  border-block-end: 1px solid var(--cds-border-subtle-01); transition: background-color .4s cubic-bezier(.2, 0, .38, .9); }
+.nw-top.is-up { --state: var(--state-up); }
+.nw-top.is-poor { --state: var(--state-poor); }
+.nw-top.is-down { --state: var(--state-down); }
+.cds--g10 .nw-top.is-down { --band: #fff1f1; --band-area: #ffb3b8; }
+.cds--g100 .nw-top.is-down { --band: #2d0709; --band-area: #a2191f; }
+.nw-band { padding-block: calc(3rem + clamp(2rem, 4.5vw, 4rem)) 0; overflow: hidden; }
+/* The stripe of the state, under the header the whole width of the page. */
+.nw-top .cds--header { box-shadow: inset 0 -4px 0 var(--state); }
+.nw-band:focus { outline: none; }
+.nw-verdict { font-size: clamp(2.625rem, 6.4vw, 5.25rem); font-weight: 300; line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+.nw-lead { font-size: clamp(1rem, 1.5vw, 1.25rem); line-height: 1.45; color: var(--cds-text-secondary); max-inline-size: 46rem; margin-block-start: .75rem; min-block-size: 1.45em; text-wrap: pretty; }
+.nw-band .nw-legend { margin-block-start: .5rem; }
+
+/* The four or five figures at the band's foot. */
+.nw-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 2rem; padding-block: 2rem 2.25rem; min-block-size: 5.75rem; }
+.nw-facts--five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.nw-fact { display: flex; flex-direction: column; border-block-start: 1px solid var(--quiet); padding-block-start: .75rem; }
+.nw-fact dt { font-size: .875rem; line-height: 1.3; color: var(--cds-text-secondary); }
+.nw-fact-value { font-size: 2rem; font-weight: 300; line-height: 1.25; margin-block: .125rem .25rem; }
+.nw-fact-detail { font-size: .875rem; line-height: 1.35; color: var(--cds-text-secondary); }
+
+/* ---- The line, its drops, and what their keys look like ---- */
+.nw-trace { margin-block-start: clamp(1.5rem, 3vw, 2.5rem); min-block-size: 12.75rem; }
+.nw-days { margin-block-start: 2.5rem; }
+.nw-trace svg, .nw-days svg, .nw-lane-plot svg { display: block; touch-action: pan-y; }
+.nw-f-area { fill: var(--band-area); opacity: var(--area-opacity, .5); }
+.cds--g100 .nw-top { --area-opacity: .15; }
+.nw-f-line { fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.nw-f-line--thin { stroke-width: 1.5; }
+.nw-f-drop { fill: var(--drop); }
+.nw-f-silent { stroke: var(--quiet); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
+.nw-f-base { stroke: var(--quiet); stroke-width: 1; opacity: .6; }
+.nw-f-hour { stroke: var(--quiet); stroke-width: 1; opacity: .25; }
+.nw-f-tick { stroke: var(--quiet); stroke-width: 1; }
+.nw-f-text { fill: var(--cds-text-secondary); font-size: 12px; font-family: inherit; font-variant-numeric: tabular-nums; }
+.nw-f-strong { fill: var(--cds-text-primary); font-weight: 600; }
+.nw-f-now circle { fill: var(--line); }
+.nw-f-now .nw-f-pulse { animation: nw-pulse 2s cubic-bezier(0, 0, .3, 1) infinite; }
+@keyframes nw-pulse { from { transform: scale(1); opacity: .7; } to { transform: scale(3.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nw-f-now .nw-f-pulse { animation: none; opacity: 0; } .nw-top { transition: none; } }
+
+.nw-legend { display: flex; gap: .25rem 1.5rem; flex-wrap: wrap; font-size: .75rem; line-height: 1.5; color: var(--cds-text-secondary); }
+.nw-legend span { display: inline-flex; align-items: center; gap: .5rem; }
+.nw-key { flex: none; inline-size: 1rem; block-size: .1875rem; background: var(--line); }
+.nw-key--drop, .nw-key--lost { inline-size: .25rem; block-size: .875rem; background: var(--drop); }
+.nw-key--column { inline-size: .625rem; block-size: .625rem; background: var(--drop); }
+.nw-key--silent { block-size: 0; background: none; border-block-start: 2px dotted var(--quiet); }
+.nw-key--restart, .nw-key--sleep, .nw-key--off { inline-size: .75rem; block-size: .5rem; background: var(--restart); }
+.nw-key--sleep, .nw-key--off { background: none; box-shadow: inset 0 0 0 1.5px var(--restart); }
+
+/* ---- Sections: what it says in a quarter, what shows it in the rest ---- */
+.nw-main { --line: #0f62fe; --drop: #da1e28; --quiet: #8d8d8d; --restart: #a8a8a8; padding-block-end: 2rem; }
+.cds--g100 .nw-main { --line: #4589ff; --drop: #fa4d56; --quiet: #8d8d8d; --restart: #6f6f6f; }
+.nw-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 1.5rem 2rem; padding-block: 3rem; border-block-start: 1px solid var(--cds-border-subtle-01); }
+.nw-section:first-child { border-block-start: 0; }
+.nw-section--joined { border-block-start: 0; padding-block-start: 0; row-gap: .75rem; }
+.nw-section h2 { font-size: 1.75rem; font-weight: 400; line-height: 1.28; }
+.nw-section .nw-h3, .nw-h3 { font-size: 1rem; font-weight: 600; line-height: 1.375; }
+.nw-side { display: grid; align-content: start; justify-items: start; gap: 1rem; }
+.nw-note { font-size: .875rem; line-height: 1.45; color: var(--cds-text-secondary); max-inline-size: 40rem; text-wrap: pretty; }
+.nw-note:empty, .nw-testing:empty { display: none; }
+.nw-testing { font-size: .875rem; font-weight: 600; }
+.nw-testing::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--line); margin-inline-end: .5rem; }
+.nw-chart { min-block-size: 16rem; }
+/* Carbon's charts on the page itself: no ground of their own, and Plex Sans, the face that is
+   served here (they ask for its condensed cut). */
+.nw-chart .cds--cc--grid rect.chart-grid-backdrop { fill: none; stroke: none; }
+.nw-chart .cds--cc--axes g.axis g.tick text,
+.nw-chart .cds--chart-holder, .nw-chart .cds--cc--chart-wrapper :is(text, div, p, li, .legend-item), .nw-chart .cds--cc--tooltip { font-family: "IBM Plex Sans", system-ui, sans-serif; }
+.nw-last { justify-self: stretch; }
+.nw-last .nw-rest { margin-block-start: .75rem; max-inline-size: 34rem; }
+.nw-last dl { display: grid; grid-template-columns: 1fr auto; gap: .375rem 1rem; font-size: .875rem; line-height: 1.4; margin-block-start: .5rem; }
+.nw-last dt { color: var(--cds-text-secondary); display: flex; align-items: center; gap: .5rem; }
+.nw-last dd { text-align: end; font-variant-numeric: tabular-nums; }
+.nw-key--series { inline-size: .625rem; block-size: .625rem; }
+.nw-footer { font-size: .75rem; color: var(--cds-text-helper); padding-block-start: 1.5rem; border-block-start: 1px solid var(--cds-border-subtle-01); }
+
+/* Speed: two charts, each as tall as its own plan. */
+.nw-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; margin-block-end: 1.5rem; }
+.nw-figure { font-size: 1rem; color: var(--cds-text-secondary); margin-block: .25rem .25rem; }
+.nw-figure-value { font-size: 3.375rem; font-weight: 300; line-height: 1.1; letter-spacing: -.01em; color: var(--cds-text-primary); }
+.nw-panel .nw-note { min-block-size: 2.9em; }
+.nw-speed { position: relative; margin-block-start: 1.5rem; padding-block-start: 1.25rem; }
+.nw-plan { position: absolute; inset-block-start: 0; inset-inline-end: 0; font-size: .75rem; font-weight: 600; }
+
+/* Every ping: the names in the quarter, their lanes under the chart's own minutes. */
+.nw-lanes { grid-column: 1 / -1; }
+.nw-lanes-h { font-size: .875rem; font-weight: 400; color: var(--cds-text-secondary); padding-block: 1rem .25rem; }
+.nw-lane { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); column-gap: 2rem; align-items: center; min-block-size: 2.25rem; border-block-start: 1px solid var(--cds-border-subtle-01); }
+.nw-lane--times { min-block-size: 1.5rem; }
+.nw-lane-side { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 1rem; font-size: .875rem; line-height: 1.3; padding-block: .375rem; }
+.nw-lane-value { font-variant-numeric: tabular-nums; text-align: end; }
+.nw-lane-detail { grid-column: 1 / -1; font-size: .75rem; color: var(--cds-text-secondary); }
+.nw-lane-detail:empty { display: none; }
+.nw-lane.is-silent .nw-lane-value { color: var(--cds-text-error); font-weight: 600; }
+.nw-l-ok { fill: var(--line); }
+.nw-l-lost { fill: var(--drop); }
+.nw-l-restart { fill: var(--restart); }
+.nw-l-sleep, .nw-l-off { fill: none; stroke: var(--restart); stroke-width: 1.5; }
+.nw-checks { grid-column: 1 / -1; font-size: .875rem; line-height: 1.45; margin-block-start: 1rem; }
+.nw-check { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); column-gap: 2rem; padding-block: .625rem; border-block-start: 1px solid var(--cds-border-subtle-01); }
+.nw-check dt { color: var(--cds-text-secondary); }
+
+/* What happened. */
+.nw-log { list-style: none; padding: 0; font-size: 1rem; line-height: 1.4; }
+.nw-log li { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); column-gap: 1rem; padding: .625rem 0 .625rem 1rem; border-block-end: 1px solid var(--cds-border-subtle-01); position: relative; }
+.nw-log li::before { content: ""; position: absolute; inset: .625rem auto .625rem 0; inline-size: .25rem; background: var(--drop); }
+.nw-log li.is-quiet { color: var(--cds-text-secondary); font-size: .875rem; }
+.nw-log li.is-quiet::before { background: var(--restart); }
+.nw-log time { font-variant-numeric: tabular-nums; }
+.nw-log .nw-log-empty { display: block; padding-inline-start: 0; border: 0; color: var(--cds-text-secondary); }
+.nw-log .nw-log-empty::before { content: none; }
+
+/* ---- The report ---- */
+.nw-band-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-block: -1rem 1.5rem; }
+.nw-period { font-size: .875rem; color: var(--cds-text-secondary); }
+.nw-lead-row { display: flex; justify-content: space-between; align-items: end; gap: 1.5rem 2rem; flex-wrap: wrap; }
+.nw-copy.cds--btn { max-inline-size: none; padding-inline-end: 1rem; }
+.nw-band-acts { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; }
+.nw-print.cds--btn { max-inline-size: none; padding-inline-end: 1rem; justify-content: center; }
+.nw-sessions { margin-block-start: 2.5rem; }
+.nw-misura a { color: var(--cds-link-primary); }
+.nw-drops td:nth-child(3), .nw-drops th:nth-child(3) { inline-size: 34%; }
+.nw-length { block-size: .5rem; background: var(--drop); }
+.nw-letter { background: var(--cds-layer-01); padding: 2rem 2.5rem; font-size: 1rem; line-height: 1.55; max-inline-size: 50rem; box-sizing: border-box; }
+.nw-letter ul { list-style: disc; padding-inline-start: 1.25rem; margin-block: .75rem 1rem; }
+.nw-letter .elenco { columns: 2 18rem; column-gap: 2rem; }
+.nw-letter li { margin-block-end: .5rem; font-size: 1rem; line-height: 1.5; }
+.nw-letter p { font-size: 1rem; line-height: 1.5; }
+.nw-letter p + p { margin-block-start: .75rem; }
+
+/* Tables and folds, on the page itself rather than on a layer. */
+.cds--data-table td.num, .cds--data-table th.num { text-align: end; font-variant-numeric: tabular-nums; }
+.cds--data-table th.num .cds--table-header-label { text-align: end; }
+.nw-body .cds--data-table-content { overflow-x: auto; }
+.nw-body .cds--accordion__content { padding-inline: 0; }
+/* A long table scrolls in its own place, under its headings. */
+.nw-body .cds--accordion__content .cds--data-table-content { max-block-size: 28rem; overflow: auto; }
+.nw-body .cds--accordion__content thead { position: sticky; inset-block-start: 0; z-index: 1; }
+.nw-body .cds--accordion__content > .nw-note { margin-block-end: 1rem; }
+.nw-body .cds--accordion__content .nw-h3 { margin-block: 1.5rem .5rem; }
+/* "In more detail": its parts open, one under the other. */
+.nw-part + .nw-part { margin-block-start: 2.5rem; }
+.nw-part-h { margin-block-end: .75rem; }
+.nw-part > .nw-note { margin-block-end: 1rem; }
+.nw-part .nw-h4 { font-size: .875rem; font-weight: 600; color: var(--cds-text-secondary); margin-block: 1.25rem .5rem; }
+.nw-part .nw-h4:first-of-type { margin-block-start: 0; }
+
+/* ---- The header, of the band's own colour, and its settings ---- */
+.nw-top .cds--header { background: var(--band); border-block-end-color: var(--cds-border-subtle-01); transition: background-color .4s cubic-bezier(.2, 0, .38, .9); }
+.nw-top .cds--header__name { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
+.nw-top .cds--header__menu-bar { background: none; }
+.nw-top a.cds--header__menu-item { background: none; color: var(--cds-text-secondary); }
+.nw-top a.cds--header__menu-item:hover { background: var(--cds-layer-hover-01); color: var(--cds-text-primary); }
+.nw-top a.cds--header__menu-item[aria-current="page"] { color: var(--cds-text-primary); }
+.nw-top a.cds--header__menu-item[aria-current="page"]::after { border-block-end-color: var(--cds-text-primary); }
+#header-global { align-items: center; }
+#header-global .cds--header__action { display: inline-flex; align-items: center; justify-content: center; }
+#header-global .cds--header__action:hover { background: var(--cds-layer-hover-01); }
+.nw-conn { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; color: var(--cds-text-secondary); padding-inline: 1rem; white-space: nowrap; }
+.nw-conn::before { content: ""; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--cds-icon-primary); }
+.nw-conn.is-off::before { background: none; box-shadow: inset 0 0 0 1.5px var(--cds-icon-primary); }
+.nw-prefs.cds--header-panel--expanded { padding: 1.5rem 1rem; inline-size: 18rem; block-size: auto; inset-block-end: auto; display: grid; gap: 1.5rem; background: var(--cds-layer-01); border: 1px solid var(--cds-border-subtle-01); border-block-start: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); }
+.nw-prefs:not(.cds--header-panel--expanded) { display: none; }
+.nw-pref .cds--label { margin-block-end: .5rem; }
+
+/* A switcher as wide as its words, never cut (as specific as Carbon's own rule, which makes
+   each button 100% wide). */
+.nw-side .cds--content-switcher, .nw-band-top .cds--content-switcher { inline-size: auto; }
+.nw-side .cds--content-switcher .cds--content-switcher-btn, .nw-band-top .cds--content-switcher .cds--content-switcher-btn { flex: none; inline-size: auto; padding-inline: .75rem; }
+.nw-side .cds--content-switcher__label, .nw-band-top .cds--content-switcher__label { overflow: visible; }
+
+.nw-tip { position: fixed; z-index: 9000; pointer-events: none; background: var(--cds-background-inverse); color: var(--cds-text-inverse); padding: .5rem .75rem; font-size: .875rem; line-height: 1.4; max-inline-size: 20rem; }
+.nw-tip-head { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---- Narrower: the quarter goes over what it speaks of ---- */
+@media (max-width: 66rem) {
+  .nw-section, .nw-check { grid-template-columns: minmax(0, 1fr); }
+  .nw-section { padding-block: 2.5rem; }
+  .nw-section--joined { padding-block-start: 0; }
+  .nw-side .nw-note { max-inline-size: 44rem; }
+  .nw-lane { grid-template-columns: minmax(0, 1fr); padding-block: .375rem .625rem; }
+  .nw-lane--times { border: 0; padding: 0; }
+  .nw-lane--times > div:first-child { display: none; }
+  .nw-facts--five { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 1.5rem; }
+}
+@media (max-width: 42rem) {
+  .nw-wrap { padding-inline: 1rem; }
+  .nw-band { padding-block-start: 5rem; }
+  .nw-trace { min-block-size: 10rem; }
+  .nw-facts, .nw-facts--five { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1rem; padding-block-end: 1.5rem; }
+  .nw-fact-value { font-size: 1.5rem; }
+  .nw-fact dt, .nw-fact-detail { font-size: .8125rem; }
+  .nw-panels { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+  .nw-panel .nw-note { min-block-size: 0; }
+  .nw-section { padding-block: 2rem; }
+  .nw-log li { grid-template-columns: minmax(0, 1fr); }
+  .nw-log time { font-size: .875rem; color: var(--cds-text-secondary); }
+  .nw-letter { padding: 1.25rem 1rem; margin-inline: -1rem; }
+  .nw-copy.cds--btn { inline-size: 100%; }
+  .nw-drops td:nth-child(3), .nw-drops th:nth-child(3), .nw-drops td:nth-child(5), .nw-drops th:nth-child(5) { display: none; }
+  .nw-top .cds--header__nav { display: block; }
+  .nw-top .cds--header__nav::before { display: none; }
+  .nw-top a.cds--header__menu-item { padding-inline: .75rem; }
+  .nw-top .cds--header__name { padding-inline: 1rem .5rem; }
+  .nw-conn { padding-inline: .5rem 0; font-size: 0; }
+}
+
+/* ---- Paper: what "Save as PDF" or printing gives. The page is drawn light for it (common.js);
+   what is only for the screen goes, and what is folded is shown. ---- */
+@page { margin: 14mm 12mm; }
+@media print {
+  .cds--header, .nw-prefs, #days, .nw-band-acts, .nw-copy, .nw-print, .nw-tip, #spans { display: none !important; }
+  html, body, .nw-top, .nw-main, .nw-section { background: #ffffff !important; }
+  .nw-top { border: 0; }
+  .nw-band { padding-block-start: 0; }
+  .nw-band-top { margin-block: 0 1rem; }
+  .nw-wrap { max-inline-size: none; padding-inline: 0; }
+  .nw-section { padding-block: 1.25rem; break-inside: auto; }
+  .nw-section h2, .nw-h3, .nw-h4, .nw-part-h { break-after: avoid; }
+  .nw-chart, .cds--chart-holder, .nw-panel, .nw-days, .nw-facts, .nw-check, table, tr { break-inside: avoid; }
+  .nw-part, .nw-chart > div { break-inside: avoid; }
+  .cds--accordion__heading { display: none; }
+  .cds--accordion__wrapper, .cds--accordion__content { display: block !important; max-block-size: none !important; overflow: visible !important; padding: 0 !important; }
+  .nw-letter { background: none; padding: 0; max-inline-size: none; }
+  .nw-letter li { break-inside: avoid; }
+}

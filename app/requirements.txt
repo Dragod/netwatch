@@ -1,0 +1,5 @@
+# What the container runs on. Pinned: a new version is a decision, not an accident.
+icmplib==3.0.4      # ICMP echo and its timing, from an unprivileged socket
+dnspython==2.9.2    # one DNS server asked directly, timed
+aiohttp==3.14.5     # HTTPS probes timed phase by phase, speed tests, and the web server
+brotli==1.2.1       # Brotli for the pages and the data (gzip is the standard library's)

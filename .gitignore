@@ -1,0 +1,21 @@
+# What the monitor measured: the live database is in the Docker volume
+# netwatch_netwatch-db, and data\ holds its daily copy and the reports.
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Written by the old Windows version
+/report.html
+
+# Router backups hold the line's credentials: never here
+*.bin
+
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# The home's own settings (its addresses, its router, its line) and notes about the line:
+# never in the repository. netwatch.config.example.json is what a fresh clone runs with.
+netwatch.config.json
+private/

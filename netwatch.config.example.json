@@ -1,0 +1,124 @@
+{
+  "dataDir": "data",
+  "keepDays": 90,
+  "reportFile": "report.html",
+  "pingTargets": [
+    {
+      "id": "router",
+      "name": "Router",
+      "host": "192.168.1.1",
+      "kind": "lan"
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare 1.1.1.1",
+      "host": "1.1.1.1",
+      "kind": "internet"
+    },
+    {
+      "id": "google",
+      "name": "Google 8.8.8.8",
+      "host": "8.8.8.8",
+      "kind": "internet"
+    },
+    {
+      "id": "quad9",
+      "name": "Quad9 9.9.9.9",
+      "host": "9.9.9.9",
+      "kind": "internet"
+    }
+  ],
+  "pingTimeoutMs": 1000,
+  "outageAfterSec": 4,
+  "tcp": {
+    "everySec": 10,
+    "timeoutMs": 5000,
+    "slowMs": 1000,
+    "targets": [
+      {
+        "id": "cloudflare",
+        "host": "1.1.1.1",
+        "port": 443
+      },
+      {
+        "id": "google",
+        "host": "8.8.8.8",
+        "port": 443
+      },
+      {
+        "id": "quad9",
+        "host": "9.9.9.9",
+        "port": 443
+      }
+    ]
+  },
+  "dns": {
+    "everySec": 30,
+    "timeoutMs": 3000,
+    "name": "www.google.com",
+    "servers": [
+      {
+        "id": "router",
+        "ip": "192.168.1.1"
+      },
+      {
+        "id": "cloudflare",
+        "ip": "1.1.1.1"
+      },
+      {
+        "id": "google",
+        "ip": "8.8.8.8"
+      }
+    ]
+  },
+  "http": {
+    "everySec": 60,
+    "timeoutMs": 20000,
+    "urls": [
+      {
+        "id": "cloudflare",
+        "url": "https://www.cloudflare.com/cdn-cgi/trace"
+      },
+      {
+        "id": "google",
+        "url": "https://www.google.com/generate_204"
+      }
+    ]
+  },
+  "speed": {
+    "everyMin": 15,
+    "firstAfterMin": 2,
+    "maxSec": 30,
+    "downloadUrl": "https://speed.cloudflare.com/__down?bytes=",
+    "uploadUrl": "https://speed.cloudflare.com/__up",
+    "singleBytes": 25000000,
+    "parallelStreams": 4,
+    "parallelBytes": 25000000,
+    "uploadStreams": 4,
+    "uploadBytes": 10000000
+  },
+  "system": {
+    "everyMin": 5
+  },
+  "traceroute": {
+    "host": "1.1.1.1",
+    "maxHops": 8,
+    "waitMs": 800
+  },
+  "plan": {
+    "name": "TIM FTTH 1 Gbit",
+    "downMbps": 1000,
+    "upMbps": 300,
+    "router": "",
+    "bras": ""
+  },
+  "report": {
+    "everyMin": 10,
+    "days": 7
+  },
+  "publicIp": {
+    "everySec": 30,
+    "url": "https://1.1.1.1/cdn-cgi/trace",
+    "timeoutMs": 5000
+  }
+}

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-i18n="liveTitle">netwatch</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/carbon.css">
+<link rel="stylesheet" href="/static/vendor/charts.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="cds--g10">
+<div class="nw-top is-unknown" id="top">
+  <header class="cds--header" aria-label="netwatch">
+    <a class="cds--skip-to-content" href="#main-content" tabindex="0" data-i18n="skip">Skip to the page</a>
+    <a class="cds--header__name" href="/">netwatch</a>
+    <nav class="cds--header__nav" aria-label="Pages" data-i18n-aria="pages">
+      <ul class="cds--header__menu-bar">
+        <li><a class="cds--header__menu-item" href="/" aria-current="page"><span data-i18n="navLive">Live</span></a></li>
+        <li><a class="cds--header__menu-item" href="/report"><span data-i18n="navReport">Report</span></a></li>
+      </ul>
+    </nav>
+    <div class="cds--header__global" id="header-global"></div>
+  </header>
+  <section class="nw-band" id="main-content" tabindex="-1">
+    <div class="nw-wrap">
+      <h1 class="nw-verdict" id="verdict" data-i18n="waitingFirst">Waiting for the first pings</h1>
+      <p class="nw-lead" id="verdict-sub"></p>
+      <p class="cds--visually-hidden" role="status" id="verdict-said"></p>
+    </div>
+    <div class="nw-trace" id="trace"></div>
+    <div class="nw-wrap nw-legend" id="trace-legend"></div>
+    <dl class="nw-wrap nw-facts" id="facts"></dl>
+  </section>
+</div>
+<main class="nw-wrap nw-main">
+  <section class="nw-section" aria-labelledby="speed-h">
+    <div class="nw-side">
+      <h2 id="speed-h" data-i18n="speedH">Speed</h2>
+      <p class="nw-note" id="speed-note"></p>
+      <div class="nw-last" id="last-test"></div>
+      <p class="nw-testing" id="testing" role="status"></p>
+    </div>
+    <div class="nw-body">
+      <div id="speeds" class="nw-panels"></div>
+      <div id="speeds-table"></div>
+    </div>
+  </section>
+
+  <section class="nw-section" aria-labelledby="rtt-h">
+    <div class="nw-side">
+      <h2 id="rtt-h" data-i18n="rttH">Response time</h2>
+      <p class="nw-note" id="rtt-note"></p>
+      <div id="spans"></div>
+    </div>
+    <div class="nw-body"><div id="rtt" class="nw-chart"></div></div>
+  </section>
+
+  <section class="nw-section nw-section--joined" aria-labelledby="pings-h">
+    <div class="nw-side"><h2 class="nw-h3" id="pings-h" data-i18n="everyPingH">Every ping</h2></div>
+    <div class="nw-body"><div class="nw-legend" id="lanes-legend"></div></div>
+    <div class="nw-lanes" id="lanes"></div>
+    <dl class="nw-checks" id="checks"></dl>
+  </section>
+
+  <section class="nw-section" aria-labelledby="log-h">
+    <div class="nw-side"><h2 id="log-h" data-i18n="logH">What happened</h2></div>
+    <div class="nw-body"><ol id="log" class="nw-log"></ol></div>
+  </section>
+</main>
+<div class="nw-tip" id="tip" role="tooltip" hidden></div>
+<script src="/static/vendor/charts.js"></script>
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/figures.js"></script>
+<script src="/static/live.js"></script>
+</body>
+</html>
