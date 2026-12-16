@@ -1,5 +1,7 @@
 # netwatch as a container (Python): docker compose up -d --build   (from this folder)
 # The live page is http://localhost:8095, the full report http://localhost:8095/report.
+# The port, who may open it and the clock are in .env (see .env.example); what is measured is in
+# netwatch.config.json (see netwatch.config.example.json).
 name: netwatch
 services:
   netwatch:
@@ -8,8 +10,8 @@ services:
     container_name: netwatch
     restart: unless-stopped
     environment:
-      # The days, the report's hours and the heatmap go by Italy's clock.
-      TZ: Europe/Rome
+      # The days, the report's hours and the heatmap go by this clock (.env: TZ).
+      TZ: ${TZ:-Europe/Rome}
       # The database (SQLite, WAL) lives in a volume of its own: SQLite is not safe on a
       # folder Docker Desktop shares from Windows. A copy is written to ./data once a day.
       NETWATCH_DB: /app/db/netwatch.db
@@ -19,8 +21,8 @@ services:
       - ./data:/app/data
       - netwatch-db:/app/db
     ports:
-      # This machine alone. To open it on the phone too, write "8095:8095".
-      - "127.0.0.1:8095:8095"
+      # This machine alone. To open it on a phone too, NETWATCH_BIND=0.0.0.0 in .env.
+      - "${NETWATCH_BIND:-127.0.0.1}:${NETWATCH_PORT:-8095}:8095"
     read_only: true
     tmpfs:
       - /tmp

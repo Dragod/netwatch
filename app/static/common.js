@@ -26,11 +26,23 @@ const NW = (() => {
   // ---- Language: as chosen, else the browser's ----
   let lang = NW_TEXT[kept("nw-lang")] ? kept("nw-lang") : (navigator.language || "").toLowerCase().startsWith("it") ? "it" : "en";
   const locale = () => (lang === "it" ? "it-IT" : "en-GB");
-  /** The words of `key` in the language chosen, each {name} filled from `vars`. */
+  // What the words take from the home's settings, by way of the server: the provider ({isp}),
+  // the language of the message to it ({letterLang}), how often the public IP is read
+  // ({ipEvery}). Kept, so that a page opened again says them before the server answers.
+  const site = { isp: kept("nw-isp") || "…", letterLanguage: kept("nw-letter") || "it", ipEvery: 30 };
+  /** The words of `key` in the language chosen, each {name} filled from `vars`, else from the settings. */
   const t = (key, vars) => {
     const s = NW_TEXT[lang][key] ?? NW_TEXT.en[key] ?? key;
-    return vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s;
+    const all = { ...site, letterLang: NW_TEXT[lang]["letterLang_" + site.letterLanguage] ?? site.letterLanguage, ...vars };
+    return s.replace(/\{(\w+)\}/g, (m, k) => (k in all ? String(all[k]) : m));
   };
+  /** The settings as the server says them (config.shown): the page's words follow them. */
+  function setSite(s) {
+    if (!s?.isp) return;
+    const next = { isp: s.isp.name, letterLanguage: s.isp.letterLanguage, ipEvery: s.publicIpEverySec || site.ipEvery };
+    if (Object.keys(next).every((k) => next[k] === site[k])) return;
+    Object.assign(site, next); keep("nw-isp", site.isp); keep("nw-letter", site.letterLanguage); applyText();
+  }
   /** The page's own words: every element with data-i18n (its text) or data-i18n-aria (its name). */
   function applyText() {
     document.documentElement.lang = lang;
@@ -304,5 +316,5 @@ const NW = (() => {
   applyTheme();
   applyText();
   drawHeader();
-  return { t, lang: () => lang, theme, notify, savePdf, SERIES, SPEEDS, hoursSaid, speedPanels, speedCell, reading, facts, legend, tipOver, folded, switcher, $, el, svgEl, pad2, hm, hms, dayName, when, dur, ago, fmt, pct, median, table, connection, chartBase, onChange: null };
+  return { t, setSite, lang: () => lang, theme, notify, savePdf, SERIES, SPEEDS, hoursSaid, speedPanels, speedCell, reading, facts, legend, tipOver, folded, switcher, $, el, svgEl, pad2, hm, hms, dayName, when, dur, ago, fmt, pct, median, table, connection, chartBase, onChange: null };
 })();

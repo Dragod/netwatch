@@ -1,7 +1,8 @@
 # netwatch
 
-Watches a home's internet line all day and shows it live, with the evidence an Italian
-provider (TIM, here) asks for when the line drops or is slow. It runs in a Docker container:
+Watches a home's internet line all day and shows it live, with the evidence a provider asks
+for when the line drops or is slow, and a message to send it. Made for a line in Italy, and set
+up for any provider and plan in a few lines of settings. It runs in a Docker container:
 Python, with icmplib for the pings, dnspython for DNS and aiohttp for the HTTPS probes, the
 speed tests and the web server. The pages are built with IBM's Carbon design system and Carbon
 Charts.
@@ -10,9 +11,10 @@ Charts.
   that breaks where it dropped, every speed test against the plan, every ping as it happens,
   and what happened.
 - **Report:** http://localhost:8095/report. Today, 7 or 30 days, one line for each day: every
-  drop with its length, the hours they fall in, speed against the plan, and a message in
-  Italian to copy and send to TIM. "Save as PDF" prints it in the light theme, ready to attach
-  to a complaint; beside the message, a pointer to AGCOM's MisuraInternet (below).
+  drop with its length, the hours they fall in, speed against the plan, and a message to copy
+  and send the provider, in Italian or English. "Save as PDF" prints it in the light theme,
+  ready to attach to a complaint; for a line in Italy, beside the message, a pointer to AGCOM's
+  MisuraInternet (below).
 
 Why they look as they do is in `docs\design.md`.
 
@@ -22,28 +24,54 @@ the system). This browser remembers the choice. The words are in `app\static\i18
 test fails if a word is missing in either language.
 
 **Alerts:** in the same settings, Alerts → On, then allow the browser's prompt. A system
-notification comes when the internet drops, when it is back, and when TIM gives the line a new
-public IP. Only while a Live tab is open somewhere in the browser; no alert can reach a phone
+notification comes when the internet drops, when it is back, and when the provider gives the line
+a new public IP. Only while a Live tab is open somewhere in the browser; no alert can reach a phone
 during a drop, since there is no internet to send it over.
 
 ## Running it
 
-Copy `netwatch.config.example.json` to `netwatch.config.json` and make it yours: your router's
-address, your plan's speeds, any DNS server of your own. `netwatch.config.json` is ignored by
-git, so your addresses never reach the repository. Without it, netwatch runs with the example.
-`plan.router` and `plan.bras` are optional: what the router's log names at each drop, for the
-message to TIM.
+1. Copy `netwatch.config.example.json` to `netwatch.config.json` and make it yours (the
+   settings, below). Without it, netwatch runs with the example.
+2. Optionally, copy `.env.example` to `.env`: the port, who may open the pages, the clock.
+3. From this folder: `docker compose up -d --build`.
 
-Then, from this folder: `docker compose up -d --build`. The container restarts by itself
-(`restart: unless-stopped`) and starts with Docker Desktop, which starts when you sign in to
-Windows. To stop it: `docker compose down`.
+The pages are at http://localhost:8095. The container restarts by itself (`restart:
+unless-stopped`) and starts with Docker Desktop. To stop it: `docker compose down`. A setting
+that cannot work stops it at once with one line that names the key (`docker compose logs`).
 
-The page is open on this machine alone. To open it on a phone too, change the port in
-`compose.yaml` from `127.0.0.1:8095:8095` to `8095:8095`.
+`netwatch.config.json` and `.env` are ignored by git: your addresses never reach a repository.
+
+## The settings
+
+`netwatch.config.json` holds only what is yours; everything else takes the defaults written at
+the top of `app\netwatch\config.py`, which say what each key does. After a change, run
+`docker compose up -d --build` again.
+
+| Key | What it is | Example |
+| --- | --- | --- |
+| `isp.name` | The provider, named on both pages and in the message | `"TIM"`, `"Fastweb"` |
+| `isp.country` | `"IT"` adds AGCOM's MisuraInternet beside the message | `"IT"` |
+| `isp.connection` | `"pppoe"` (most FTTH and FTTC in Italy) or `"other"`: how the message speaks of a new public IP | `"pppoe"` |
+| `isp.letterLanguage` | The message's language, `"it"` or `"en"` | `"it"` |
+| `isp.bras` | Optional: the BRAS the router's log names at each drop, for the message | `""` |
+| `plan.name`, `plan.downMbps`, `plan.upMbps` | What the contract promises | `"FTTH 1 Gbit"`, `1000`, `300` |
+| `router.address` | The router: pinged every second, so a drop is told apart from the home network | `"192.168.1.1"` |
+| `router.name`, `router.model` | How the pages name it; its model, for the message (optional) | `"Router"`, `""` |
+| `dnsServer` | A DNS server of your own (Pi-hole, AdGuard Home...), or `null` | `{"name": "Pi-hole", "address": "192.168.1.2"}` |
+| `speed.everyMin` | Minutes between speed tests; `0` turns them off (a metered line) | `15` |
+| `publicIp.everySec` | Seconds between checks of the public IP; `0` turns them off | `30` |
+| `keepDays` | Days of measurements kept | `90` |
+| `internetTargets` | What is pinged on the internet: an outage is all of them silent | Cloudflare, Google, Quad9 |
+| `http.urls` | Sites timed every minute | Cloudflare, Google |
+
+Any other key of the defaults (the speed test's server and sizes, the timeouts, the DNS name
+asked) can be written the same way, and replaces only itself.
+
+In `.env`: `TZ` (the clock the days and hours go by, `Europe/Rome` unless said),
+`NETWATCH_PORT` (`8095`) and `NETWATCH_BIND` (`127.0.0.1`, this computer alone; `0.0.0.0` lets
+a phone of the home open the pages).
 
 ## What it measures
-
-Edit `netwatch.config.json`, then run `docker compose up -d --build`.
 
 - **Ping, every second:** the router (and any other machine of the home's listed as `lan`),
   and 1.1.1.1, 8.8.8.8 and 9.9.9.9.
@@ -64,13 +92,13 @@ Edit `netwatch.config.json`, then run `docker compose up -d --build`.
     to wait, and netwatch waits that long, a restart included (the `speed-rest` event). The
     live page says so under the last test, since a refused download is no point on the chart.
   - A restart never adds a test: the first one after it comes 15 minutes after the last.
-- **Public IP, every 30 s:** read from `https://1.1.1.1/cdn-cgi/trace`. TIM gives the line a
-  new address each time it opens a new PPPoE session, so a new one proves the line dropped,
-  even when the drop was too short to lose a ping. The changes are on both pages and in the
-  message to TIM (`ip` events).
+- **Public IP, every 30 s:** read from `https://1.1.1.1/cdn-cgi/trace`. Most Italian lines (PPPoE)
+  get a new address each time the provider opens a new session, so a new one proves the line
+  dropped, even when the drop was too short to lose a ping. The changes are on both pages and
+  in the message to the provider (`ip` events).
 
-From inside Docker, the router answers about 3 ms slower than it does from Windows. That is
-Docker's network, not the Wi-Fi.
+From inside Docker Desktop, the router answers a few ms slower than from the computer itself.
+That is Docker's network, not the Wi-Fi.
 
 ## The data
 
@@ -109,10 +137,10 @@ the tables and `.quit` leaves.
 How fast it grows: about 18,000 rows an hour (5 pings a second), about 20 MB a day. The 90
 days it keeps come to about 1.8 GB, and the copy in `data\` to as much again.
 
-## MisuraInternet
+## MisuraInternet (Italy)
 
 AGCOM's own speed test (https://www.misurainternet.it/), free, with SPID. Its certificate is
-what TIM has to answer to: below the plan's guaranteed speed, it lets you complain and, if
+what an Italian provider has to answer to: below the plan's guaranteed speed, it lets you complain and, if
 nothing changes, leave without a penalty. Its program, Ne.Me.Sys, has to run on a computer
 wired to the router by Ethernet with Wi-Fi off, over two sessions some 45 days apart.
 netwatch's numbers are evidence, not a certificate.

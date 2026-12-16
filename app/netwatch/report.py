@@ -10,7 +10,7 @@ from .aggregate import aggregate
 from .compress import beside
 from .config import load
 from .db import Source, period
-from .tim import tim_summary
+from .letter import letter
 
 
 def build(cfg, days):
@@ -24,8 +24,9 @@ def build(cfg, days):
     finally:
         src.close()
     data.update(dataDir=cfg["dataDir"], db=cfg["db"], days=days, outageAfterSec=cfg["outageAfterSec"],
-                tcpEverySec=cfg["tcp"]["everySec"], speedEveryMin=cfg["speed"]["everyMin"])
-    data["tim"] = tim_summary(data)
+                tcpEverySec=cfg["tcp"]["everySec"], speedEveryMin=cfg["speed"]["everyMin"],
+                publicIpEverySec=cfg["publicIp"]["everySec"])
+    data["letter"] = letter(data)
     return data
 
 

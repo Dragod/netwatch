@@ -129,7 +129,8 @@
     const sp = S.speed || {}, phase = sp.phase && (sp.phase.startsWith("up") ? t("phaseUp") : sp.phase.includes("one") ? t("phaseOne") : t("phaseDown"));
     $("testing").textContent = phase || "";
     const tests = S.speeds.filter((x) => x.ts >= now() - DAY_MS);
-    $("speed-note").textContent = tests.length ? t("speedLive") : t("speedsNone");
+    const every = S.site?.speedEveryMin ?? 15;
+    $("speed-note").textContent = every === 0 ? t("speedsOff") : tests.length ? t("speedLive", { m: every }) : t("speedsNone");
     drawLastTest(tests.at(-1));
     const key = tests.length + ":" + (tests.at(-1)?.ts ?? 0);
     if (!force && key === speedsDrawn) return;
@@ -232,6 +233,7 @@
     const line = (name, words) => { const d = el("div", { class: "nw-check" }, null, box); el("dt", {}, name, d); el("dd", {}, words, d); };
     if (dns.length) line(t("dnsH"), dns.map(([k, v]) => (v.ms === null ? t("dnsFailedOne", { k: cap(k), e: v.error }) : cap(k) + " " + fmt(v.ms, "ms"))).join(", "));
     if (tr.length) line(t("connH"), bad ? t("connBad", { bad, n: tr.length }) : t("connGood", { n: tr.length }));
+    if (S.site?.publicIpEverySec === 0) return; // switched off in the settings
     const n = S.ipChanges.filter((c) => c.ts >= now() - DAY_MS).length;
     line(t("ipH"), !S.ip.now ? t("ipUnknown") : t(sameDay(S.ip.since) ? "ipSinceToday" : "ipSinceDay", { ip: S.ip.now, t: sameDay(S.ip.since) ? hm(S.ip.since) : NW.when(S.ip.since) })
       + " " + (n === 0 ? t("ipNoChange") : n === 1 ? t("ipOneChange") : t("ipChanges", { n })));
@@ -329,6 +331,7 @@
       const res = await fetch("/api/live", { cache: "no-store" });
       if (!res.ok) throw new Error(res.status);
       Object.assign(S, await res.json());
+      NW.setSite(S.site);
       skew = S.now - Date.now();
       for (const [type, d] of pending) apply[type](d);
       pending = []; ready = true; heard = Date.now();

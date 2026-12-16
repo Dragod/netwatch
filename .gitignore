@@ -19,3 +19,4 @@ __pycache__/
 # never in the repository. netwatch.config.example.json is what a fresh clone runs with.
 netwatch.config.json
 private/
+.env

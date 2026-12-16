@@ -68,7 +68,7 @@
   }
   function drawSpeed() {
     const tests = testsOf();
-    $("speed-note").textContent = t("speedNote", { m: D.speedEveryMin, n: fmt(tests.length) });
+    $("speed-note").textContent = D.speedEveryMin === 0 ? t("speedsOff") : t("speedNote", { m: D.speedEveryMin, n: fmt(tests.length) });
     $("speeds").replaceChildren(); $("speeds-table").replaceChildren();
     if (!tests.length) { el("p", { class: "nw-note" }, t("noData"), $("speeds")); return; }
     NW.speedPanels($("speeds"), tests, D.plan, [D.from, D.to]);
@@ -118,10 +118,18 @@
     if (!D) return;
     $("rest").hidden = false;
     document.querySelectorAll(".nw-copy, .nw-print").forEach((b) => { b.hidden = false; });
-    const misura = $("misura"); misura.replaceChildren(t("misuraNote") + " ");
-    el("a", { href: "https://www.misurainternet.it/", target: "_blank", rel: "noopener" }, "misurainternet.it", misura);
+    // AGCOM's certified test is Italy's alone.
+    const misura = $("misura"), italy = (D.isp?.country || "").toUpperCase() === "IT";
+    misura.hidden = !italy;
+    misura.replaceChildren();
+    if (italy) {
+      misura.append(t("misuraNote") + " ");
+      el("a", { href: "https://www.misurainternet.it/", target: "_blank", rel: "noopener" }, "misurainternet.it", misura);
+    }
+    document.querySelector(".nw-sessions").hidden = D.publicIpEverySec === 0;
+    $("tim").lang = D.isp?.letterLanguage || "it";
     drawBand(); drawOutages(); drawSpeed(); drawMore();
-    $("tim").innerHTML = D.tim; // written by the server, every value escaped there
+    $("tim").innerHTML = D.letter; // written by the server, every value escaped there
     $("footer").textContent = t("footer", { db: D.db || D.dataDir });
   }
 
@@ -149,6 +157,7 @@
       const got = await res.json();
       if (asked !== days) return; // another period was chosen meanwhile
       D = got;
+      NW.setSite({ isp: D.isp, publicIpEverySec: D.publicIpEverySec });
       NW.connection(true, "upToDate");
       drawAll();
     } catch (err) {

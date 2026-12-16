@@ -11,7 +11,8 @@ from netwatch.aggregate import aggregate, worst_hours
 from netwatch.live import LiveHub, speed_tests
 from netwatch.outages import OutageWatch
 from netwatch.db import Source, Store, connect, copy_to, day_of, import_csv, now_ms, period
-from netwatch.tim import tim_summary
+from netwatch.letter import letter
+from netwatch.config import ConfigError, of as config_of, shown
 from netwatch.trace import read_trace
 from netwatch.speed import first_wait
 from netwatch.probes import ip_of_trace
@@ -160,7 +161,7 @@ def test_the_report_counts_an_evening_outage(tmp_path):
     cell = d["heat"][-1]["cells"][20 * 4]  # 20:00-20:15
     assert cell[1] == 60
     assert S["ipChanges"] == 1 and d["ipChanges"][0]["ip"] == "79.2.2.2"
-    said = re.sub(r"<[^>]+>", "", tim_summary(d))
+    said = re.sub(r"<[^>]+>", "", letter(d))
     assert "Sessione PPPoE riaperta una volta" in said and "alle 20:06" in said
 
 
@@ -265,12 +266,22 @@ def test_the_message_for_tim_reads_as_it_is_meant(tmp_path):
     d = aggregate(CFG, src, t0 + 1200000)
     src.close()
     assert d["summary"]["downMedian"] == 200
-    said = re.sub(r"<[^>]+>", "", tim_summary(d))
+    said = re.sub(r"<[^>]+>", "", letter(d))
     assert "raccolti martedì 15 dicembre, dalle 20:00 alle 20:20" in said
     assert "2 disconnessioni, per un totale di 2 min 30 s senza internet" in said
     assert "si concentrano soprattutto tra le 20:00 e le 21:00" in said
     assert "martedì 15 dicembre, 20:10:00: 1 min 15 s" in said
     assert "sui 1000 previsti" in said
+    # The same report for another provider, in English, with what its router's log names.
+    d["isp"] = {"name": "Fastweb", "connection": "pppoe", "letterLanguage": "en", "bras": "bras-01"}
+    d["router"] = {"model": "FRITZ!Box 7530"}
+    said = re.sub(r"<[^>]+>", "", letter(d))
+    assert "Hello, my Fastweb Test line keeps dropping" in said
+    assert "recorded from Tuesday 15 December at 20:00" in said or "recorded on Tuesday 15 December, from 20:00 to 20:20" in said
+    assert "2 drops, 2 min 30 s without internet in all" in said
+    assert "most of them fall between 20:00 and 21:00" in said
+    assert "router (FRITZ!Box 7530)" in said and "your BRAS (bras-01)" in said
+    assert "TIM" not in said
 
 
 def test_the_live_hub_keeps_every_speed_test_of_the_last_day(tmp_path):
@@ -404,3 +415,38 @@ def test_a_wait_cloudflare_asked_for_outlives_a_restart(tmp_path):
     later = LiveHub(TARGETS, CFG["plan"], 1000)
     later.seed(db, now)
     assert later.snapshot()["speed"]["restUntil"] is None
+
+
+def test_a_home_writes_only_what_is_its_own():
+    cfg = config_of({"isp": {"name": "Vodafone"}, "plan": {"downMbps": 2500, "upMbps": 500}, "router": {"address": "10.0.0.1"}})
+    assert cfg["isp"] == {"name": "Vodafone", "country": "IT", "connection": "pppoe", "letterLanguage": "it", "bras": ""}
+    assert cfg["plan"]["name"] == "FTTH 1 Gbit" and cfg["plan"]["downMbps"] == 2500  # the rest from the defaults
+    assert [t["host"] for t in cfg["pingTargets"]] == ["10.0.0.1", "1.1.1.1", "8.8.8.8", "9.9.9.9"]
+    assert [t["kind"] for t in cfg["pingTargets"]] == ["lan", "internet", "internet", "internet"]
+    assert cfg["dns"]["servers"] == [{"id": "router", "ip": "10.0.0.1"}, {"id": "cloudflare", "ip": "1.1.1.1"}]
+    assert cfg["speed"]["everyMin"] == 15 and cfg["keepDays"] == 90
+    # Its own DNS server is pinged like the router and asked first.
+    own = config_of({"dnsServer": {"name": "Pi-hole", "address": "192.168.1.2"}})
+    assert own["pingTargets"][1] == {"id": "dnsserver", "name": "Pi-hole", "host": "192.168.1.2", "kind": "lan"}
+    assert own["dns"]["servers"][0] == {"id": "pi-hole", "ip": "192.168.1.2"}
+    # The pages are told the provider and the plan, never an address.
+    told = shown(own)
+    assert "192.168" not in json.dumps(told) and told["isp"]["name"] == "TIM"
+
+
+def test_settings_that_cannot_work_are_said_by_their_key():
+    for wrong, key in (({"plan": {"downMbps": 0}}, "plan.downMbps"), ({"isp": {"letterLanguage": "fr"}}, "isp.letterLanguage"),
+                       ({"router": {"address": ""}}, "router.address"), ({"dnsServer": {"name": "x"}}, "dnsServer"),
+                       ({"speed": {"everyMin": -1}}, "speed.everyMin"), ({"isp": {"name": " "}}, "isp.name")):
+        try:
+            config_of(wrong)
+        except ConfigError as err:
+            assert str(err).startswith(key), err
+        else:
+            raise AssertionError(f"{wrong} was taken")
+
+
+def test_the_example_settings_run_as_they_are():
+    example = json.loads((Path(__file__).resolve().parents[1] / "netwatch.config.example.json").read_text(encoding="utf-8"))
+    cfg = config_of(example)
+    assert cfg["router"]["address"] == "192.168.1.1" and cfg["dnsServer"] is None

@@ -1,6 +1,7 @@
 """The monitor: every probe on its own schedule, each result written to the database (SQLite)
 and handed to the live page; the outage watch; the report rebuilt every few minutes as a process of its own;
-and the web server. What it measures, and how often, is netwatch.config.json."""
+and the web server. What it measures, and how often, is config.py's defaults with
+netwatch.config.json laid over them."""
 import asyncio
 import json
 import os
@@ -9,7 +10,7 @@ import sys
 from pathlib import Path
 
 from . import probes
-from .config import load
+from .config import load, shown
 from .live import LiveHub
 from .outages import OutageWatch
 from .speed import first_wait, speed_test
@@ -31,7 +32,7 @@ async def run():
     brought = import_csv(con, str(data_dir))
     con.close()
     store = Store(cfg["db"])
-    hub = LiveHub(cfg["pingTargets"], cfg["plan"], cfg["tcp"]["slowMs"])
+    hub = LiveHub(cfg["pingTargets"], cfg["plan"], cfg["tcp"]["slowMs"], site=shown(cfg))
     hub.seed(cfg["db"])
     start = now_ms()
     store.event(start, "monitor-start", pid=os.getpid(), engine="python", store="sqlite", imported=brought,
@@ -141,7 +142,7 @@ async def run():
                                              "error": " ".join(x for x in (single["error"], parallel["error"], up["error"]) if x) or None})
 
     async def ip_job():
-        # The address the internet sees: a new one is a new PPPoE session, however short the drop.
+        # The address the internet sees: a new one is the line connected again, however short the drop.
         ip, _ = await probes.public_ip(cfg["publicIp"]["url"], cfg["publicIp"]["timeoutMs"])
         if ip:
             ts = now_ms()
@@ -181,13 +182,15 @@ async def run():
         asyncio.create_task(every(cfg["tcp"]["everySec"], "tcp", tcp_job)),
         asyncio.create_task(every(cfg["dns"]["everySec"], "dns", dns_job, 3)),
         asyncio.create_task(every(cfg["http"]["everySec"], "http", http_job, 5)),
-        asyncio.create_task(every(s["everyMin"] * 60, "speed", speed_job,
-                                  first_wait(now_ms(), hub.speeds[-1]["ts"] if hub.speeds else None, s["everyMin"] * 60, s["firstAfterMin"] * 60))),
-        asyncio.create_task(every(cfg["publicIp"]["everySec"], "ip", ip_job, 2)),
         asyncio.create_task(every(cfg["report"]["everyMin"] * 60, "report", report_job, 30)),
         asyncio.create_task(every(5, "status", status_job)),
         asyncio.create_task(every(24 * 3600, "upkeep", upkeep_job, 60)),
     ]
+    if s["everyMin"] > 0:  # 0: no speed tests (a metered line)
+        tasks.append(asyncio.create_task(every(s["everyMin"] * 60, "speed", speed_job,
+                                               first_wait(now_ms(), hub.speeds[-1]["ts"] if hub.speeds else None, s["everyMin"] * 60, s["firstAfterMin"] * 60))))
+    if cfg["publicIp"]["everySec"] > 0:  # 0: the public IP is not checked
+        tasks.append(asyncio.create_task(every(cfg["publicIp"]["everySec"], "ip", ip_job, 2)))
     runner = await serve(hub, cfg, int(os.environ.get("NETWATCH_PORT", "8095")), report_job)
 
     stop = asyncio.Event()

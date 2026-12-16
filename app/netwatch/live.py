@@ -18,10 +18,11 @@ QUEUE_MOST = 120  # a browser this far behind is let go; it reconnects and start
 
 
 class LiveHub:
-    def __init__(self, targets, plan, tcp_slow_ms, keep_sec=3600):
+    def __init__(self, targets, plan, tcp_slow_ms, keep_sec=3600, site=None):
         self.targets = [{"id": t["id"], "name": t["name"], "kind": t["kind"]} for t in targets]
         self.keep_ms = keep_sec * 1000
         self.plan = plan
+        self.site = site or {}  # the provider and what is switched off: config.shown
         self.tcp_slow_ms = tcp_slow_ms
         self.pings = {t["id"]: deque() for t in self.targets}  # id -> (ts, rtt)
         self.fresh = []
@@ -76,7 +77,7 @@ class LiveHub:
         self.note(end, "gap", seconds=round((end - start) / 1000))
 
     def public_ip(self, ts, ip):
-        """The address the internet sees, read now. A new one is TIM starting the session again:
+        """The address the internet sees, read now. A new one is the provider connecting the line again:
         returns it to be written down (with no `previous` the first time there is one at all), or
         None when it is the same. Found by the first reading after a start, it changed while the
         monitor was not running: when exactly is not known (`whileOff`)."""
@@ -138,7 +139,7 @@ class LiveHub:
         now = now_ms()
         self._let_go(now)
         return {
-            "now": now, "keepMs": self.keep_ms, "targets": self.targets, "plan": self.plan,
+            "now": now, "keepMs": self.keep_ms, "targets": self.targets, "plan": self.plan, "site": self.site,
             "tcpSlowMs": self.tcp_slow_ms, "pings": {k: list(v) for k, v in self.pings.items()},
             "outage": self.outage, "outages": self.outages, "probes": self.probes, "measuredFrom": self.measured_from,
             "lastOutage": self.last_outage, "watchingSince": self.watching_since, "day": self._day(now),

@@ -110,7 +110,7 @@ def aggregate(cfg, src, now=None):
                            "ms": median([x for x in h["times"] if x is not None])} for h in t.get("hops", [])]
     line_outages = [o for o in outages if o["kind"] == "line"]
     gaps = [{"from": g["from"], "to": g["to"], "seconds": g["seconds"]} for g in evs if g.get("type") == "gap"]
-    # Each new public address: TIM started the session again (the first one ever is no change).
+    # Each new public address: the provider connected the line again (the first one ever is no change).
     ip_changes = [{"ts": e["ts"], "ip": e["ip"], "previous": e["previous"], "whileOff": bool(e.get("whileOff"))}
                   for e in evs if e.get("type") == "ip" and e.get("previous")]
     unwatched = src.unwatched()
@@ -245,7 +245,7 @@ def aggregate(cfg, src, now=None):
     cf = rtts_of(first_internet)
     down, up = pick(f"down-{n}"), pick(f"up-{u}")
     return {
-        "generatedAt": now, "from": first, "to": last_minute + MIN, "plan": cfg["plan"],
+        "generatedAt": now, "from": first, "to": last_minute + MIN, "plan": cfg["plan"], "isp": cfg.get("isp", {}), "router": {"model": cfg.get("router", {}).get("model", "")},
         "targets": [{"id": t["id"], "name": t["name"], "host": t["host"], "kind": t["kind"]} for t in targets],
         "slowMs": slow_ms,
         "summary": {

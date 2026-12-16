@@ -115,7 +115,7 @@ def ip_of_trace(text: str) -> str | None:
 
 async def public_ip(url: str, timeout_ms: int) -> tuple[str | None, str | None]:
     """The address the internet sees this line as: a new one means the provider started the
-    connection's session again (PPPoE gives one each time). The address, or None and why."""
+    connection again (PPPoE gives a new one at each session). The address, or None and why."""
     try:
         timeout = aiohttp.ClientTimeout(total=timeout_ms / 1000)
         async with aiohttp.ClientSession(timeout=timeout, headers={"user-agent": "netwatch"}) as session:

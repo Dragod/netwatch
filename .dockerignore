@@ -5,3 +5,4 @@ app/.pytest_cache
 docs
 .git
 private
+.env
