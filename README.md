@@ -1,5 +1,11 @@
 # netwatch
 
+![The live page: whether the internet is up, the last 24 hours with every drop, and the speed against the plan](docs/screenshots/live.png)
+
+![The report in the dark theme: every drop of the last days, the hours they fall in, and the message for the provider](docs/screenshots/report.png)
+
+<sub>Made-up data: three days of a line that drops in the evening.</sub>
+
 Watches a home's internet line all day and shows it live, with the evidence a provider asks
 for when the line drops or is slow, and a message to send it. Made for a line in Italy, and set
 up for any provider and plan in a few lines of settings. It runs in a Docker container:
