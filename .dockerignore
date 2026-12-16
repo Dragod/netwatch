@@ -6,3 +6,6 @@ docs
 .git
 private
 .env
+AGENTS.md
+CLAUDE.md
+.github

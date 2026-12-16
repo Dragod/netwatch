@@ -28,6 +28,19 @@ notification comes when the internet drops, when it is back, and when the provid
 a new public IP. Only while a Live tab is open somewhere in the browser; no alert can reach a phone
 during a drop, since there is no internet to send it over.
 
+## Let an AI assistant set it up
+
+Never used Docker? An AI assistant that can run commands on your computer (Claude Code, Codex,
+Cursor, or the desktop app of Claude or ChatGPT) can do the whole setup with you. Paste it this:
+
+> Set up netwatch on my computer for me: https://github.com/Dragod/netwatch. Follow the guide
+> for AI assistants in its AGENTS.md, ask me what you need, and explain each step simply.
+
+It asks for your provider and your plan's speeds, finds the rest itself, installs Docker if you
+agree, and opens the page when it is done. The guide it follows is `AGENTS.md`: it tells the
+assistant never to ask for a password, never to open netwatch to the internet and never to
+delete your measurements.
+
 ## Running it
 
 1. Copy `netwatch.config.example.json` to `netwatch.config.json` and make it yours (the
