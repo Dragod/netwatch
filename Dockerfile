@@ -24,7 +24,7 @@ RUN npm install --no-audit --no-fund --omit=dev --ignore-scripts \
  && cp node_modules/@carbon/charts/dist/umd/bundle.umd.js /out/charts.js
 
 # 2. The program.
-FROM python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS base
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS base
 # traceroute: where the path stops during an outage (by UDP: no privilege); tzdata: the
 # local days and hours the data is filed by; sqlite3: the database at a prompt,
 #   docker exec -it netwatch sqlite3 -readonly /app/db/netwatch.db
