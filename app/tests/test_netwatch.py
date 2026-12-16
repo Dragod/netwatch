@@ -424,7 +424,7 @@ def test_a_home_writes_only_what_is_its_own():
     assert [t["host"] for t in cfg["pingTargets"]] == ["10.0.0.1", "1.1.1.1", "8.8.8.8", "9.9.9.9"]
     assert [t["kind"] for t in cfg["pingTargets"]] == ["lan", "internet", "internet", "internet"]
     assert cfg["dns"]["servers"] == [{"id": "router", "ip": "10.0.0.1"}, {"id": "cloudflare", "ip": "1.1.1.1"}]
-    assert cfg["speed"]["everyMin"] == 15 and cfg["keepDays"] == 90
+    assert cfg["speed"]["everyMin"] == 60 and cfg["keepDays"] == 90
     # Its own DNS server is pinged like the router and asked first.
     own = config_of({"dnsServer": {"name": "Pi-hole", "address": "192.168.1.2"}})
     assert own["pingTargets"][1] == {"id": "dnsserver", "name": "Pi-hole", "host": "192.168.1.2", "kind": "lan"}
@@ -450,3 +450,11 @@ def test_the_example_settings_run_as_they_are():
     example = json.loads((Path(__file__).resolve().parents[1] / "netwatch.config.example.json").read_text(encoding="utf-8"))
     cfg = config_of(example)
     assert cfg["router"]["address"] == "192.168.1.1" and cfg["dnsServer"] is None
+
+
+def test_the_pages_answer_to_addresses_and_named_hosts_alone():
+    from netwatch.web import host_allowed
+    for ok in ("localhost:8095", "127.0.0.1:8095", "192.168.1.20:8095", "[::1]:8095", "LOCALHOST", "netwatch.lan:8095"):
+        assert host_allowed(ok, {"netwatch.lan"}), ok
+    for wrong in (None, "", "evil.example:8095", "127.0.0.1.nip.io:8095", "localhost.evil.example", "netwatch.lan.evil.example"):
+        assert not host_allowed(wrong, {"netwatch.lan"}), wrong

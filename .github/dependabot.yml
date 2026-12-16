@@ -1,0 +1,12 @@
+# Proposes updates as pull requests: the base images (pinned by digest), the Python packages
+# (pinned by version). Dependabot runs on GitHub's side and uses no Actions minutes.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly

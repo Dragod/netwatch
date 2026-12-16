@@ -58,7 +58,7 @@ the top of `app\netwatch\config.py`, which say what each key does. After a chang
 | `router.address` | The router: pinged every second, so a drop is told apart from the home network | `"192.168.1.1"` |
 | `router.name`, `router.model` | How the pages name it; its model, for the message (optional) | `"Router"`, `""` |
 | `dnsServer` | A DNS server of your own (Pi-hole, AdGuard Home...), or `null` | `{"name": "Pi-hole", "address": "192.168.1.2"}` |
-| `speed.everyMin` | Minutes between speed tests; `0` turns them off (a metered line) | `15` |
+| `speed.everyMin` | Minutes between speed tests; `0` turns them off (a metered line) | `60` |
 | `publicIp.everySec` | Seconds between checks of the public IP; `0` turns them off | `30` |
 | `keepDays` | Days of measurements kept | `90` |
 | `internetTargets` | What is pinged on the internet: an outage is all of them silent | Cloudflare, Google, Quad9 |
@@ -68,8 +68,9 @@ Any other key of the defaults (the speed test's server and sizes, the timeouts, 
 asked) can be written the same way, and replaces only itself.
 
 In `.env`: `TZ` (the clock the days and hours go by, `Europe/Rome` unless said),
-`NETWATCH_PORT` (`8095`) and `NETWATCH_BIND` (`127.0.0.1`, this computer alone; `0.0.0.0` lets
-a phone of the home open the pages).
+`NETWATCH_PORT` (`8095`), `NETWATCH_BIND` (`127.0.0.1`, this computer alone; `0.0.0.0` lets
+a phone of the home open the pages) and `NETWATCH_HOSTS` (names besides localhost and IP
+addresses the pages answer to, such as `netwatch.lan`).
 
 ## What it measures
 
@@ -85,13 +86,17 @@ a phone of the home open the pages).
 - **DNS, every 30 s:** the same question asked of each server listed (the example: the router,
   Cloudflare and Google).
 - **HTTPS, every minute:** the addresses listed, timed step by step.
-- **Speed test, every 15 minutes:** one download alone, four downloads at once and four
-  uploads at once, to Cloudflare. They use about 16 GB a day; raise `speed.everyMin` to use
-  less.
+- **Speed test, every hour unless set:** one download alone, four downloads at once and four
+  uploads at once, to Cloudflare's speed test. Each test moves about 165 MB: some 4 GB a day
+  every hour, 8 GB every 30 minutes, 16 GB every 15. For about ten seconds a test takes the
+  whole line, which a video call or a game may notice.
+  - Cloudflare limits how much one line downloads, and the more often a line tests, the sooner
+    it is refused: at every 15 minutes it can refuse for hours. Ask for a test every 30 minutes
+    or more.
   - Cloudflare limits how much one line downloads. When it refuses (HTTP 429) it says how long
     to wait, and netwatch waits that long, a restart included (the `speed-rest` event). The
     live page says so under the last test, since a refused download is no point on the chart.
-  - A restart never adds a test: the first one after it comes 15 minutes after the last.
+  - A restart never adds a test: the first one after it waits for the interval since the last.
 - **Public IP, every 30 s:** read from `https://1.1.1.1/cdn-cgi/trace`. Most Italian lines (PPPoE)
   get a new address each time the provider opens a new session, so a new one proves the line
   dropped, even when the drop was too short to lose a ping. The changes are on both pages and
@@ -99,6 +104,27 @@ a phone of the home open the pages).
 
 From inside Docker Desktop, the router answers a few ms slower than from the computer itself.
 That is Docker's network, not the Wi-Fi.
+
+## Security
+
+- **Who can open the pages:** this computer alone, unless `NETWATCH_BIND=0.0.0.0`. The pages
+  ask for no password, so then anyone on the home's network can read them: the public IP,
+  the router's address, when the line dropped. Never forward the port on the router.
+- **Which addresses they answer to:** localhost, an IP address, or a name of `NETWATCH_HOSTS`.
+  Any other name is refused (421), so that a web page cannot point a name of its own at this
+  computer and read the pages from the browser (DNS rebinding). Every page is sent with a
+  strict Content-Security-Policy: no script but its own, no frame, no form.
+- **The container** runs as a user of its own (uid 1000) with every capability dropped and
+  `no-new-privileges`; its filesystem is read-only but for the two folders it writes and a
+  small `/tmp` that cannot run anything; it is held to 1 GB of memory, one processor, 128
+  processes and 4096 open files. Pinging needs no privilege: the sysctl in `compose.yaml` opens
+  the unprivileged ICMP socket to the container's own group alone.
+- **The image** is built from base images pinned by digest, Python packages pinned by
+  version, and npm packages installed without running their scripts. Dependabot
+  (`.github/dependabot.yml`) proposes the updates.
+- **What it sends out:** pings and connections to the addresses of the settings, DNS questions,
+  HTTPS to the sites listed, the speed tests to Cloudflare, and the public IP read from
+  Cloudflare. Nothing else, and no data about the home leaves the computer.
 
 ## The data
 

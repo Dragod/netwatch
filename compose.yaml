@@ -2,6 +2,11 @@
 # The live page is http://localhost:8095, the full report http://localhost:8095/report.
 # The port, who may open it and the clock are in .env (see .env.example); what is measured is in
 # netwatch.config.json (see netwatch.config.example.json).
+#
+# Locked down: it runs as a user of its own (uid 1000), with no capability, nothing it can gain,
+# a filesystem it cannot write but for its two folders, and limits on memory, processor,
+# processes and open files. It needs no privilege for any probe: ICMP goes through the
+# unprivileged socket the sysctl below opens to its group alone, and traceroute uses UDP.
 name: netwatch
 services:
   netwatch:
@@ -9,31 +14,44 @@ services:
     image: netwatch:latest
     container_name: netwatch
     restart: unless-stopped
+    user: "1000:1000"
+    # A small init as process 1: it reaps what traceroute leaves and passes on the stop signal.
+    init: true
     environment:
       # The days, the report's hours and the heatmap go by this clock (.env: TZ).
       TZ: ${TZ:-Europe/Rome}
+      # Names besides localhost and IP addresses the pages answer to (.env: NETWATCH_HOSTS).
+      NETWATCH_HOSTS: ${NETWATCH_HOSTS:-}
       # The database (SQLite, WAL) lives in a volume of its own: SQLite is not safe on a
       # folder Docker Desktop shares from Windows. A copy is written to ./data once a day.
       NETWATCH_DB: /app/db/netwatch.db
       SQLITE_TMPDIR: /app/db
     volumes:
-      # The same folder the Windows monitor wrote: its history carries on.
+      # The daily copy of the database and the report's numbers. On Linux, uid 1000 must be
+      # able to write it: sudo chown 1000:1000 data
       - ./data:/app/data
       - netwatch-db:/app/db
     ports:
-      # This machine alone. To open it on a phone too, NETWATCH_BIND=0.0.0.0 in .env.
+      # This machine alone. To open it on a phone too, NETWATCH_BIND=0.0.0.0 in .env: then
+      # anyone on the home's network can read it, since the pages ask for no password.
       - "${NETWATCH_BIND:-127.0.0.1}:${NETWATCH_PORT:-8095}:8095"
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
     cap_drop: [ALL]
-    # icmplib's unprivileged ICMP: every group may send an echo, no capability needed.
+    # icmplib's unprivileged ICMP: only the container's own group (1000) may send an echo.
     sysctls:
-      net.ipv4.ping_group_range: "0 2147483647"
+      net.ipv4.ping_group_range: "1000 1000"
     security_opt:
       - no-new-privileges:true
-    # Room for a 30-day report, which is counted in a process of its own.
+    # Room for a 30-day report, which is counted in a process of its own; no swap beyond it.
     mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1.0
+    pids_limit: 128
+    ulimits:
+      nofile: { soft: 4096, hard: 4096 }
+    stop_grace_period: 15s
     logging:
       driver: json-file
       options:

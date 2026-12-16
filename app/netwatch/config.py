@@ -44,9 +44,10 @@ DEFAULTS = {
         {"id": "cloudflare", "url": "https://www.cloudflare.com/cdn-cgi/trace"},
         {"id": "google", "url": "https://www.google.com/generate_204"},
     ]},
-    # `everyMin` 0 turns the speed tests off (a metered line). About 16 GB a day at 15.
+    # `everyMin` 0 turns the speed tests off (a metered line). Each test moves about 165 MB:
+    # some 4 GB a day at 60, 16 GB at 15. Cloudflare refuses a line that asks too often (429).
     "speed": {
-        "everyMin": 15, "firstAfterMin": 2, "maxSec": 30,
+        "everyMin": 60, "firstAfterMin": 2, "maxSec": 30,
         "downloadUrl": "https://speed.cloudflare.com/__down?bytes=", "uploadUrl": "https://speed.cloudflare.com/__up",
         "singleBytes": 25000000, "parallelStreams": 4, "parallelBytes": 25000000, "uploadStreams": 4, "uploadBytes": 10000000,
     },

@@ -5,7 +5,9 @@
 Everything a page needs is served from here, fonts included: a page opened while the line
 is down still draws."""
 import asyncio
+import ipaddress
 import json
+import os
 import time
 from pathlib import Path
 
@@ -22,8 +24,41 @@ HEADERS = {
     "Referrer-Policy": "no-referrer",
     # Carbon Charts sets style attributes as it draws: styles may be inline, scripts never.
     "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                               "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+                               "font-src 'self'; connect-src 'self'; object-src 'none'; form-action 'none'; "
+                               "frame-ancestors 'none'; base-uri 'none'",
+    "X-Frame-Options": "DENY",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), usb=(), payment=()",
 }
+
+
+def host_allowed(host: str | None, names: set[str]) -> bool:
+    """Whether a request's Host is one the pages answer to: an IP address, localhost, or a name
+    of NETWATCH_HOSTS. Anything else is a web page that pointed a name of its own at this machine
+    (DNS rebinding) to read what the pages say: the public IP, the router, the line."""
+    if not host:
+        return False
+    host = host.strip().lower()
+    name = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+    if name in ("localhost", *names):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
+
+
+HOSTS = {h.strip().lower() for h in os.environ.get("NETWATCH_HOSTS", "").split(",") if h.strip()}
+
+
+@web.middleware
+async def _host(request, handler):
+    if not host_allowed(request.headers.get("Host"), HOSTS):
+        return web.Response(status=421, text="netwatch does not answer to this address. Open it as localhost or by "
+                                             "its IP address, or add the name to NETWATCH_HOSTS in .env.")
+    return await handler(request)
 
 
 @web.middleware
@@ -108,7 +143,7 @@ async def serve(hub, cfg, port, report_job):
             raise web.HTTPServiceUnavailable(text="No data yet: the first pings are on their way.")
         return web.FileResponse(path, headers={"Content-Type": "application/json"})
 
-    app = web.Application(middlewares=[_headers])
+    app = web.Application(middlewares=[_host, _headers])
     app.add_routes([
         web.get("/", live_page),
         web.get("/report", report_page),
