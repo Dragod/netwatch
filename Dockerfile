@@ -8,7 +8,7 @@
 #    of the outside.
 # Each base image by its tag and its digest: a build is the same build until the digest is moved
 # on purpose (Dependabot proposes it, .github/dependabot.yml).
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS assets
+FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS assets
 WORKDIR /build
 # --ignore-scripts: nothing a package ships runs at install; the files are only copied.
 RUN npm install --no-audit --no-fund --omit=dev --ignore-scripts \
