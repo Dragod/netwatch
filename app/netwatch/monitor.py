@@ -13,7 +13,7 @@ from . import probes
 from .config import load, shown
 from .live import LiveHub
 from .outages import OutageWatch
-from .speed import first_wait, speed_test
+from .speed import able, first_wait, speed_test
 from .db import Store, cell, clear_older, connect, copy_to, import_csv, now_ms
 from .trace import traceroute
 from .web import serve
@@ -122,23 +122,24 @@ async def run():
     async def speed_job():
         if state["outage"]:
             return  # a test during an outage measures nothing, and would only add to it
-        if now_ms() < (hub.speed.get("restUntil") or 0):
-            return  # the server asked us to wait: a test now would only be refused again
+        servers = cfg["speed"]["servers"]
+        rests = {k: v for k, v in hub.speed["rests"].items() if v > now_ms()}
+        for gone in set(hub.speed["rests"]) - set(rests):
+            hub.speed_rest(gone, None)  # its wait is over
+        if not able(servers, "down", rests, now_ms()) and not able(servers, "up", rests, now_ms()):
+            return  # every server asked us to wait: a test now would only be refused again
         try:
-            rows = await speed_test(cfg["speed"], hub.speed_phase)
+            rows, refusals = await speed_test(cfg["speed"], hub.speed_phase, rests)
         finally:
             hub.speed_phase(None)
         for r in rows:
-            store.row("speed", r["startTs"], [r["kind"], r["streams"], r["bytes"], _round(r["seconds"]), _round(r["mbps"]), r["startTs"], r["endTs"], cell(r["error"])])
-        rest = max((r["retryAfter"] or 0) for r in rows)
-        if rest:
-            until = now_ms() + int(rest * 1000)
-            store.event(now_ms(), "speed-rest", until=until, seconds=int(rest))  # kept, so a restart waits too
-            hub.speed_rest(until)
-        elif hub.speed.get("restUntil"):
-            hub.speed_rest(None)
+            store.row("speed", r["startTs"], [r["kind"], r["streams"], r["bytes"], _round(r["seconds"]), _round(r["mbps"]), r["startTs"], r["endTs"], cell(r["error"]), r["server"]])
+        for x in refusals:
+            store.event(now_ms(), "speed-rest", server=x["server"], until=x["until"], seconds=x["seconds"])  # kept, so a restart waits too
+            hub.speed_rest(x["server"], x["until"])
         single, parallel, up = rows
         hub.speed_done(parallel["startTs"], {"down": _round(parallel["mbps"]), "single": _round(single["mbps"]), "up": _round(up["mbps"]),
+                                             "by": {"single": single["server"], "down": parallel["server"], "up": up["server"]},
                                              "error": " ".join(x for x in (single["error"], parallel["error"], up["error"]) if x) or None})
 
     async def ip_job():

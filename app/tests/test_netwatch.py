@@ -14,7 +14,7 @@ from netwatch.db import Source, Store, connect, copy_to, day_of, import_csv, now
 from netwatch.letter import letter
 from netwatch.config import ConfigError, of as config_of, shown
 from netwatch.trace import read_trace
-from netwatch.speed import first_wait
+from netwatch.speed import download_url, first_wait, speed_test
 from netwatch.probes import ip_of_trace
 
 TARGETS = [
@@ -309,7 +309,10 @@ def test_the_live_hub_keeps_every_speed_test_of_the_last_day(tmp_path):
 
 def test_speed_rows_without_a_download_alone_still_make_a_test():
     rows = [(5, "down-4", 4, 1, 1, 150.0, 5, 6, ""), (9, "up-4", 4, 1, 1, "", 9, 10, "http 500")]
-    assert speed_tests(rows) == [{"ts": 5, "down": 150.0, "single": None, "up": None, "error": "http 500"}]
+    assert speed_tests(rows) == [{"ts": 5, "down": 150.0, "single": None, "up": None, "error": "http 500", "by": {"down": None, "up": None}}]
+    # A row of now says which server measured it.
+    rows = [(1, "down-1", 1, 1, 1, 90.0, 1, 2, "", "cloudflare"), (5, "down-4", 4, 1, 1, 150.0, 5, 6, "", "clouvider")]
+    assert speed_tests(rows)[0]["by"] == {"single": "cloudflare", "down": "clouvider"}
 
 
 def test_day_of_is_the_local_date():
@@ -394,27 +397,92 @@ def test_a_new_public_ip_is_a_session_started_again(tmp_path):
     assert fresh.snapshot()["ipChanges"] == []
 
 
-def test_a_wait_cloudflare_asked_for_outlives_a_restart(tmp_path):
+def test_a_wait_a_server_asked_for_outlives_a_restart(tmp_path):
     db = str(tmp_path / "n.db")
     now = now_ms()
     s = Store(db)
     s.row("ping", now - 1000, ["cloudflare", 40])
-    s.event(now - 60000, "speed-rest", until=now + 1800000, seconds=1860)
+    s.event(now - 90000, "speed-rest", until=now + 1800000, seconds=1860)  # written before servers had ids: Cloudflare's
+    s.event(now - 60000, "speed-rest", server="clouvider", until=now + 600000, seconds=660)
+    s.event(now - 50000, "speed-rest", server="hetzner", until=now - 1, seconds=1)  # over already
     s.close()
     hub = LiveHub(TARGETS, CFG["plan"], 1000)
     hub.seed(db, now)
-    assert hub.snapshot()["speed"]["restUntil"] == now + 1800000
+    assert hub.snapshot()["speed"]["rests"] == {"cloudflare": now + 1800000, "clouvider": now + 600000}
     hub.speed_done(now, {"down": 200, "single": 100, "up": 150, "error": None})
-    assert hub.snapshot()["speed"]["restUntil"] == now + 1800000  # a test's end keeps it
-    hub.speed_rest(None)
-    assert hub.snapshot()["speed"]["restUntil"] is None
-    # A wait that has run out is not taken up again.
-    s = Store(db)
-    s.event(now, "speed-rest", until=now - 1, seconds=1)
-    s.close()
-    later = LiveHub(TARGETS, CFG["plan"], 1000)
-    later.seed(db, now)
-    assert later.snapshot()["speed"]["restUntil"] is None
+    assert hub.snapshot()["speed"]["rests"]["cloudflare"] == now + 1800000  # a test's end keeps it
+    hub.speed_rest("cloudflare", None)
+    assert hub.snapshot()["speed"]["rests"] == {"clouvider": now + 600000}
+
+
+def test_a_part_a_server_refuses_is_done_by_the_next_one_able_to():
+    from aiohttp import web
+
+    async def go():
+        seen = []
+
+        async def refuse(req):
+            seen.append(("busy", req.method))
+            return web.Response(status=429, headers={"retry-after": "120"})
+
+        async def quiet(req):  # refuses without saying for how long
+            seen.append(("quiet", req.method))
+            return web.Response(status=503)
+
+        async def file(req):  # a large file: asked for its first bytes
+            seen.append(("file", req.headers.get("range")))
+            return web.Response(status=206, body=b"x" * 3000)
+
+        async def sized(req):
+            seen.append(("sized", req.query.get("ckSize")))
+            return web.Response(body=b"x" * (int(req.query["ckSize"]) * 1048576))
+
+        async def sink(req):  # takes 4000 bytes at most at once
+            body = await req.read()
+            seen.append(("up", len(body)))
+            return web.Response(status=413 if len(body) > 4000 else 200)
+
+        app = web.Application()
+        app.router.add_route("*", "/busy", refuse)
+        app.router.add_get("/quiet", quiet)
+        app.router.add_get("/file", file)
+        app.router.add_get("/sized", sized)
+        app.router.add_post("/up", sink)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        base = f"http://127.0.0.1:{site._server.sockets[0].getsockname()[1]}"
+        cfg = {"maxSec": 5, "singleBytes": 2000, "parallelStreams": 2, "parallelBytes": 2000, "uploadStreams": 2, "uploadBytes": 10000,
+               "servers": [{"id": "busy", "down": f"{base}/busy", "up": f"{base}/busy"},
+                           {"id": "pair", "down": f"{base}/quiet", "maxStreams": 1},  # never asked for two at once
+                           {"id": "files", "down": f"{base}/file", "up": None},
+                           {"id": "small", "down": f"{base}/sized?ckSize={{mb}}", "up": f"{base}/up", "upChunkBytes": 4000}]}
+        rests = {}
+        try:
+            rows, refusals = await speed_test(cfg, rests=rests)
+            # The next test asks nobody resting: the busy server is left alone for as long as it said.
+            seen.clear()
+            again, refused_again = await speed_test(cfg, rests=rests)
+        finally:
+            await runner.cleanup()
+        return rows, refusals, rests, again, refused_again, seen
+
+    rows, refusals, rests, again, refused_again, seen = asyncio.run(go())
+    assert [(r["kind"], r["server"]) for r in rows] == [("down-1", "files"), ("down-2", "files"), ("up-2", "small")]
+    assert [r["bytes"] for r in rows] == [2000, 4000, 20000]  # the file read no further than asked; uploads in pieces
+    assert all(not r["refused"] for r in rows)
+    assert [x["server"] for x in refusals] == ["busy", "pair"] and refusals[0]["seconds"] == 120
+    assert refusals[1]["seconds"] == 3600  # it did not say how long: an hour
+    assert rests["busy"] == refusals[0]["until"]
+    assert [r["server"] for r in again] == ["files", "files", "small"] and refused_again == []
+    assert not any(k in ("busy", "quiet") for k, _ in seen)  # neither resting server asked again
+
+
+def test_a_download_says_its_size_or_asks_for_the_first_bytes():
+    assert download_url("https://a/__down?bytes={bytes}", 25000000) == ("https://a/__down?bytes=25000000", {})
+    assert download_url("https://a/garbage.php?ckSize={mb}", 25000000) == ("https://a/garbage.php?ckSize=24", {})
+    assert download_url("https://a/1GB.bin", 1000) == ("https://a/1GB.bin", {"range": "bytes=0-999"})
 
 
 def test_a_home_writes_only_what_is_its_own():
@@ -437,7 +505,10 @@ def test_a_home_writes_only_what_is_its_own():
 def test_settings_that_cannot_work_are_said_by_their_key():
     for wrong, key in (({"plan": {"downMbps": 0}}, "plan.downMbps"), ({"isp": {"letterLanguage": "fr"}}, "isp.letterLanguage"),
                        ({"router": {"address": ""}}, "router.address"), ({"dnsServer": {"name": "x"}}, "dnsServer"),
-                       ({"speed": {"everyMin": -1}}, "speed.everyMin"), ({"isp": {"name": " "}}, "isp.name")):
+                       ({"speed": {"everyMin": -1}}, "speed.everyMin"), ({"isp": {"name": " "}}, "isp.name"),
+                       ({"speed": {"downloadUrl": "https://x/"}}, "speed.downloadUrl"), ({"speed": {"servers": []}}, "speed.servers"),
+                       ({"speed": {"servers": [{"id": "a", "down": "ftp://x"}]}}, "speed.servers[0].down"),
+                       ({"speed": {"servers": [{"id": "a", "down": "https://x"}, {"id": "a", "up": "https://y"}]}}, "speed.servers[1].id")):
         try:
             config_of(wrong)
         except ConfigError as err:

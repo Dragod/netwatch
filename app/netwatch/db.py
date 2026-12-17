@@ -40,10 +40,13 @@ COLUMNS = {
     "tcp": ("target", "connect_ms", "error"),
     "dns": ("server", "ms", "error"),
     "http": ("target", "status", "dns_ms", "connect_ms", "tls_ms", "ttfb_ms", "total_ms", "error"),
-    "speed": ("kind", "streams", "bytes", "seconds", "mbps", "start_ts", "end_ts", "error"),
+    "speed": ("kind", "streams", "bytes", "seconds", "mbps", "start_ts", "end_ts", "error", "server"),
     "system": ("adapter", "status", "rx_mbps", "tx_mbps", "signal_pct", "ssid", "band", "channel"),
 }
 TABLES = tuple(COLUMNS) + ("events",)
+# Columns added after a table was first made: added to a database that lacks them, and left
+# empty in what was written before (the speed tests were all Cloudflare's then).
+ADDED = {"speed": ("server",)}
 
 
 def now_ms() -> int:
@@ -71,6 +74,12 @@ def connect(path: str, readonly: bool = False) -> sqlite3.Connection:
         con.execute("PRAGMA synchronous=NORMAL")
         con.execute("PRAGMA temp_store=FILE")  # a copy's sorting on disk, never in memory
         con.executescript(SCHEMA)
+        for table, cols in ADDED.items():
+            have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}  # noqa: S608 - names are ours
+            for col in cols:
+                if col not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")  # noqa: S608 - names are ours
+            con.commit()
     con.execute("PRAGMA busy_timeout=30000")
     return con
 
@@ -92,7 +101,9 @@ class Store:
         self.thread.start()
 
     def row(self, kind: str, ts: int, values: list) -> None:
-        self.q.put((_insert(kind), (ts, *[None if v == "" else v for v in values])))
+        values = [None if v == "" else v for v in values]
+        values += [None] * (len(COLUMNS[kind]) - len(values))  # a column added since, not given: empty
+        self.q.put((_insert(kind), (ts, *values)))
 
     def event(self, ts: int, type_: str, **data) -> None:
         self.q.put(("INSERT INTO events (ts, type, data) VALUES (?, ?, ?)", (ts, type_, json.dumps(data))))
@@ -223,6 +234,15 @@ class Source:
         row = self.con.execute("SELECT ts, data FROM events WHERE type = ? ORDER BY ts DESC LIMIT 1", (type_,)).fetchone()
         return row and {**json.loads(row[1]), "ts": row[0]}
 
+    def speed_rests(self):
+        """Each speed server's newest wait asked for, {server id: until}, however long ago; one
+        written before the servers had ids was Cloudflare's."""
+        out = {}
+        for (data,) in self.con.execute("SELECT data FROM events WHERE type = 'speed-rest' ORDER BY ts, rowid"):
+            e = json.loads(data)
+            out[e.get("server") or "cloudflare"] = e.get("until") or 0
+        return out
+
     def close(self):
         self.con.close()
 
@@ -253,9 +273,10 @@ def import_csv(con: sqlite3.Connection, data_dir: str) -> int:
                 next(fh, None)
                 for line in fh:
                     cells = line.rstrip("\r\n").split(",")
-                    if len(cells) < len(cols) + 1:
+                    if len(cells) < len(cols) + 1 - len(ADDED.get(kind, ())):
                         continue
                     vals = [None if c == "" else c for c in cells[: len(cols) + 1]]
+                    vals += [None] * (len(cols) + 1 - len(vals))  # a column added since: empty
                     if kind == "ping" and vals[2] is not None and float(vals[2]) < 0:
                         vals[2] = None
                     rows.append(vals)

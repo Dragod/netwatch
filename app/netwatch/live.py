@@ -37,7 +37,7 @@ class LiveHub:
         self.minutes = {}  # minute -> [sent, lost] of the pings to the internet, oldest first
         self.probes = {"tcp": {}, "dns": {}, "http": {}}
         self.tcp_recent = deque()
-        self.speed = {"phase": None, "last": None, "restUntil": None}  # restUntil: Cloudflare asked us to wait until then
+        self.speed = {"phase": None, "last": None, "rests": {}}  # rests: server id -> until when it asked us to wait
         self.speeds = deque()  # every test of the last 24 hours: {ts, down, single, up, error}
         self.ip = {"now": None, "since": None}  # the public address, and since when it is the same
         self.ip_changes = []  # the new addresses of the last 24 hours: {ts, ip, previous, whileOff}
@@ -114,9 +114,12 @@ class LiveHub:
         self.speed["phase"] = phase
         self._send("speed", self.speed)
 
-    def speed_rest(self, until):
-        """The speed server refused us and asked to wait until `until` (None: it no longer does)."""
-        self.speed = {**self.speed, "restUntil": until}
+    def speed_rest(self, server, until):
+        """A speed server refused us and asked to wait until `until` (None: it no longer does)."""
+        rests = {k: v for k, v in self.speed["rests"].items() if k != server}
+        if until:
+            rests[server] = until
+        self.speed = {**self.speed, "rests": rests}
         self._send("speed", self.speed)
 
     def speed_done(self, ts, result):
@@ -214,9 +217,8 @@ class LiveHub:
         self.speeds = deque(speed_tests(src.rows("speed")))
         if self.speeds:
             self.speed["last"] = self.speeds[-1]
-        rest = src.last_event("speed-rest")  # a wait asked for outlives a restart
-        if rest and (rest.get("until") or 0) > now_ms():
-            self.speed["restUntil"] = rest["until"]
+        # A wait asked for outlives a restart.
+        self.speed["rests"] = {k: v for k, v in src.speed_rests().items() if v > now_ms()}
 
     def _let_go(self, now):
         """What is now more than 24 hours old goes from what the page is given."""
@@ -241,11 +243,12 @@ class LiveHub:
 def speed_tests(rows) -> list[dict]:
     """The rows of the speed table as tests, oldest first: each begins with its download alone
     (`down-1`), then the downloads at once and the uploads, and is dated as `speed_done` dates
-    it, by the downloads at once. A test cut short keeps what it measured."""
+    it, by the downloads at once. A test cut short keeps what it measured; `by` says which server
+    did each part (None: one written before there were several)."""
     tests = []
-    for ts, kind, _s, _b, _sec, mbps, _start, _end, error, *_ in rows:
+    for ts, kind, _s, _b, _sec, mbps, _start, _end, error, *rest in rows:
         if kind == "down-1" or not tests:
-            tests.append({"ts": int(ts), "down": None, "single": None, "up": None, "error": None})
+            tests.append({"ts": int(ts), "down": None, "single": None, "up": None, "error": None, "by": {}})
         test = tests[-1]
         value = round(float(mbps), 1) if mbps not in ("", None) else None
         if kind == "down-1":
@@ -254,6 +257,8 @@ def speed_tests(rows) -> list[dict]:
             test["ts"], test["down"] = int(ts), value
         elif kind.startswith("up-"):
             test["up"] = value
+        part = "single" if kind == "down-1" else "down" if kind.startswith("down-") else "up"
+        test["by"][part] = (rest[0] or None) if rest else None
         if error:
             test["error"] = " ".join(x for x in (test["error"], error) if x)
     return tests

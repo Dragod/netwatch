@@ -64,7 +64,8 @@
     const K = D.speedKinds, tests = [];
     for (const s of D.speeds) { if (s.kind === K.single || !tests.length) tests.push({ t: s.t }); tests.at(-1)[s.kind] = s; }
     return tests.map((x) => ({ ts: x[K.parallel]?.t ?? x.t, down: x[K.parallel]?.mbps ?? null, single: x[K.single]?.mbps ?? null, up: x[K.up]?.mbps ?? null,
-      idle: x[K.parallel]?.idleRtt, loaded: x[K.parallel]?.loadedRtt }));
+      idle: x[K.parallel]?.idleRtt, loaded: x[K.parallel]?.loadedRtt,
+      by: { single: x[K.single]?.server, down: x[K.parallel]?.server, up: x[K.up]?.server } }));
   }
   function drawSpeed() {
     const tests = testsOf();
@@ -72,8 +73,8 @@
     $("speeds").replaceChildren(); $("speeds-table").replaceChildren();
     if (!tests.length) { el("p", { class: "nw-note" }, t("noData"), $("speeds")); return; }
     NW.speedPanels($("speeds"), tests, D.plan, [D.from, D.to]);
-    NW.folded($("speeds-table"), t("everyTest", { n: fmt(tests.length) }), (c) => NW.table(c, [t("when"), t("colDown4"), t("colDown1"), t("colUp4"), t("colRtt")],
-      tests.slice().reverse().map((x) => [when(x.ts), NW.speedCell(x.down), NW.speedCell(x.single), NW.speedCell(x.up), fmt(x.idle, "ms") + " / " + fmt(x.loaded, "ms")]), [1, 2, 3, 4]));
+    NW.folded($("speeds-table"), t("everyTest", { n: fmt(tests.length) }), (c) => NW.table(c, [t("when"), t("colDown4"), t("colDown1"), t("colUp4"), t("colRtt"), t("colServer")],
+      tests.slice().reverse().map((x) => [when(x.ts), NW.speedCell(x.down), NW.speedCell(x.single), NW.speedCell(x.up), fmt(x.idle, "ms") + " / " + fmt(x.loaded, "ms"), NW.servedBy(x.by, D.speedServers)]), [1, 2, 3, 4]));
   }
 
   // ---- What fewer people need: folded, each chart drawn when first opened ----

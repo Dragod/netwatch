@@ -78,13 +78,30 @@ the top of `app\netwatch\config.py`, which say what each key does. After a chang
 | `router.name`, `router.model` | How the pages name it; its model, for the message (optional) | `"Router"`, `""` |
 | `dnsServer` | A DNS server of your own (Pi-hole, AdGuard Home...), or `null` | `{"name": "Pi-hole", "address": "192.168.1.2"}` |
 | `speed.everyMin` | Minutes between speed tests; `0` turns them off (a metered line) | `60` |
+| `speed.servers` | The servers the tests use, in order: the next one takes over when one refuses | Cloudflare, Clouvider, Hetzner |
 | `publicIp.everySec` | Seconds between checks of the public IP; `0` turns them off | `30` |
 | `keepDays` | Days of measurements kept | `90` |
 | `internetTargets` | What is pinged on the internet: an outage is all of them silent | Cloudflare, Google, Quad9 |
 | `http.urls` | Sites timed every minute | Cloudflare, Google |
 
-Any other key of the defaults (the speed test's server and sizes, the timeouts, the DNS name
-asked) can be written the same way, and replaces only itself.
+Any other key of the defaults (the speed test's sizes, the timeouts, the DNS name asked) can be
+written the same way, and replaces only itself. A list (`speed.servers`, `internetTargets`)
+replaces the whole list. A speed server is written like this:
+
+```json
+{"id": "clouvider", "name": "Clouvider (Frankfurt)",
+ "down": "https://fra.speedtest.clouvider.net/backend/garbage.php?ckSize={mb}",
+ "up": "https://fra.speedtest.clouvider.net/backend/empty.php", "upChunkBytes": 4000000}
+```
+
+`down` is the download's address: `{bytes}` or `{mb}` in it say the size, and an address with
+neither is a large file, of which only the first bytes are asked for. `up` is where uploads go,
+or `null` for a server that only serves downloads. `upChunkBytes` is the most the server takes
+in one upload; netwatch sends several when it takes less than a test sends. `maxStreams` is
+how many transfers at once it allows one line: a server that allows fewer than a part needs is
+not asked for that part (Hetzner allows two, so it only does the download alone). Any
+[LibreSpeed](https://librespeed.org) server works with the `garbage.php` and `empty.php` of
+its backend; one near home measures the line best.
 
 In `.env`: `TZ` (the clock the days and hours go by, `Europe/Rome` unless said),
 `NETWATCH_PORT` (`8095`), `NETWATCH_BIND` (`127.0.0.1`, this computer alone; `0.0.0.0` lets
@@ -106,15 +123,21 @@ addresses the pages answer to, such as `netwatch.lan`).
   Cloudflare and Google).
 - **HTTPS, every minute:** the addresses listed, timed step by step.
 - **Speed test, every hour unless set:** one download alone, four downloads at once and four
-  uploads at once, to Cloudflare's speed test. Each test moves about 165 MB: some 4 GB a day
-  every hour, 8 GB every 30 minutes, 16 GB every 15. For about ten seconds a test takes the
-  whole line, which a video call or a game may notice.
+  uploads at once, to Cloudflare's speed test unless it refuses. Each test moves about 165 MB:
+  some 4 GB a day every hour, 8 GB every 30 minutes, 16 GB every 15. For about ten seconds a
+  test takes the whole line, which a video call or a game may notice.
   - Cloudflare limits how much one line downloads, and the more often a line tests, the sooner
     it is refused: at every 15 minutes it can refuse for hours. Ask for a test every 30 minutes
     or more.
-  - Cloudflare limits how much one line downloads. When it refuses (HTTP 429) it says how long
-    to wait, and netwatch waits that long, a restart included (the `speed-rest` event). The
-    live page says so under the last test, since a refused download is no point on the chart.
+  - A server that refuses (HTTP 429, or any answer that is not the bytes) says how long to
+    wait, and netwatch leaves it alone that long, an hour when it does not say, a restart
+    included (the `speed-rest` event). Meanwhile that part of the test, and the next tests, go
+    to the next server of `speed.servers` able to do it: Clouvider's public LibreSpeed server
+    in Frankfurt (downloads and uploads), then Hetzner's in Falkenstein (the download alone).
+  - A server that cannot be reached is no reason to try another: that is the line, and it is
+    what is measured.
+  - Servers in other places give other numbers, so both pages say which server measured each
+    test, and the live page says which server is waiting and until when.
   - A restart never adds a test: the first one after it waits for the interval since the last.
 - **Public IP, every 30 s:** read from `https://1.1.1.1/cdn-cgi/trace`. Most Italian lines (PPPoE)
   get a new address each time the provider opens a new session, so a new one proves the line
@@ -142,8 +165,8 @@ That is Docker's network, not the Wi-Fi.
   version, and npm packages installed without running their scripts. Dependabot
   (`.github/dependabot.yml`) proposes the updates.
 - **What it sends out:** pings and connections to the addresses of the settings, DNS questions,
-  HTTPS to the sites listed, the speed tests to Cloudflare, and the public IP read from
-  Cloudflare. Nothing else, and no data about the home leaves the computer.
+  HTTPS to the sites listed, the speed tests to the servers of `speed.servers` (Cloudflare,
+  and Clouvider or Hetzner only when it refuses), and the public IP read from Cloudflare. Nothing else, and no data about the home leaves the computer.
 
 ## The data
 

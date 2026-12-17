@@ -101,7 +101,8 @@ with what it does, and the README's "The settings" lists them):
   `"other"` (it only changes one sentence of the message).
 - `isp.country`: two letters. `"IT"` adds the pointer to AGCOM's certified test (MisuraInternet).
 - `dnsServer`: `null`, or `{ "name": "Pi-hole", "address": "192.168.1.2" }`.
-- `speed.everyMin`: keep 60. A test moves about 165 MB; more often, Cloudflare refuses the tests.
+- `speed.everyMin`: keep 60. A test moves about 165 MB; more often, the servers refuse the tests.
+- `speed.servers`: leave as it is. When Cloudflare refuses, netwatch uses the next server by itself.
   On a line paid by the gigabyte (mobile, satellite), set `0`.
 - Write valid JSON (double quotes, no comma after the last item).
 
@@ -153,7 +154,7 @@ Tell them, in a few sentences:
 | The page says "netwatch does not answer to this address" | They opened it by a name: use http://localhost:8095, or add the name to `NETWATCH_HOSTS` in `.env` |
 | `sysctl ... ping_group_range` refused | Rootless Docker or Podman: use the ordinary Docker Engine |
 | Every ping is lost, even the router's | The router address is wrong: read it again (step 1) |
-| The speed tests say "refused" | Cloudflare limits tests from one line; netwatch waits as asked. Keep `speed.everyMin` at 60 or more |
+| The speed tests say "refused" | The servers limit tests from one line; netwatch moves to the next server, and waits as asked when all refuse. Keep `speed.everyMin` at 60 or more |
 | On Linux, `Permission denied` on `/app/data` | `sudo chown 1000:1000 data` in the netwatch folder |
 
 ## Updating and removing

@@ -277,6 +277,8 @@ const NW = (() => {
   }
 
   /** A speed as a cell of a table: its Mbit/s, or that the part failed. */
+  /** Who measured a test: the names of the servers its parts were done by, each once ("–": not said, an older test). */
+  const servedBy = (by, names) => [...new Set(Object.values(by || {}).filter(Boolean))].map((id) => names?.[id] || id).join(", ") || "–";
   const speedCell = (v) => (v === null || v === undefined ? "–" : v > 0 ? fmt(v, "Mbit/s") : t("testFailed"));
 
   /** What every Carbon chart here is given besides its own options. */
@@ -316,5 +318,5 @@ const NW = (() => {
   applyTheme();
   applyText();
   drawHeader();
-  return { t, setSite, lang: () => lang, theme, notify, savePdf, SERIES, SPEEDS, hoursSaid, speedPanels, speedCell, reading, facts, legend, tipOver, folded, switcher, $, el, svgEl, pad2, hm, hms, dayName, when, dur, ago, fmt, pct, median, table, connection, chartBase, onChange: null };
+  return { t, setSite, lang: () => lang, theme, notify, savePdf, SERIES, SPEEDS, hoursSaid, speedPanels, speedCell, servedBy, reading, facts, legend, tipOver, folded, switcher, $, el, svgEl, pad2, hm, hms, dayName, when, dur, ago, fmt, pct, median, table, connection, chartBase, onChange: null };
 })();

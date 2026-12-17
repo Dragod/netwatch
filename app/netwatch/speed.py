@@ -1,7 +1,11 @@
 """How fast the line is, every so often: one download alone, several at once (what the line
-carries in all), and several uploads at once, to Cloudflare. Each part has a deadline; what
-arrived by then is counted, so a stalled line gives a low number rather than none."""
+carries in all), and several uploads at once. Each part has a deadline; what arrived by then is
+counted, so a stalled line gives a low number rather than none. The servers are a list tried in
+order: a part a server refuses (too many tests, 429) is done by the next one able to, and the one
+that refused is left alone for as long as it asked. A server that cannot be reached is no reason
+to try another: that is the line, and it is what is measured."""
 import asyncio
+import math
 import time
 
 import aiohttp
@@ -38,6 +42,7 @@ async def _together(count: int, max_sec: float, one) -> dict:
     got = [0] * count
     errors = set()
     rest = [0.0]
+    refused_by = [False]
     start_ts = int(time.time() * 1000)
     t0 = time.perf_counter()
     connector = aiohttp.TCPConnector(limit=count, force_close=True)
@@ -47,6 +52,7 @@ async def _together(count: int, max_sec: float, one) -> dict:
                 await one(session, i, got)
             except Refused as err:
                 errors.add(str(err))
+                refused_by[0] = True
                 rest[0] = max(rest[0], err.retry_after or 0.0)
             except Exception as err:  # noqa: BLE001
                 errors.add(_why(err))
@@ -61,33 +67,84 @@ async def _together(count: int, max_sec: float, one) -> dict:
     total = sum(got)
     return {"streams": count, "bytes": total, "seconds": seconds, "mbps": total * 8 / seconds / 1e6,
             "startTs": start_ts, "endTs": int(time.time() * 1000), "error": " ".join(sorted(errors)),
-            "retryAfter": rest[0] or None}
+            "retryAfter": rest[0] or None, "refused": refused_by[0]}
 
 
-async def speed_test(cfg: dict, on_phase=lambda phase: None) -> list[dict]:
-    """One speed test: its three parts in turn, each a row."""
-    async def download(session, i, got, size):
-        async with session.get(f"{cfg['downloadUrl']}{size}") as res:
-            if res.status != 200:
-                raise _refused(res)
-            async for chunk in res.content.iter_chunked(1 << 16):
-                got[i] += len(chunk)
+# How long a server that refused is left alone when it does not say (no Retry-After).
+REST_SEC = 3600
 
-    body = b"\x07" * cfg["uploadBytes"]
 
-    async def upload(session, i, got):
-        async with session.post(cfg["uploadUrl"], data=body, headers={"content-type": "application/octet-stream"}) as res:
-            await res.read()
-            if res.status != 200:
-                raise _refused(res)
-            got[i] = len(body)
+def download_url(template: str, size: int) -> tuple[str, dict]:
+    """The address of a download of `size` bytes and its headers: `{bytes}` or `{mb}` (MiB, up)
+    in the address say the size; an address with neither is a file, asked for its first bytes."""
+    if "{bytes}" in template or "{mb}" in template:
+        return template.replace("{bytes}", str(size)).replace("{mb}", str(math.ceil(size / 1048576))), {}
+    return template, {"range": f"bytes=0-{size - 1}"}
 
+
+def able(servers: list[dict], part: str, rests: dict, now: int, streams: int = 1) -> list[dict]:
+    """The servers that can do a part ("down" or "up") with so many streams at once, in order,
+    less those resting until later."""
+    return [s for s in servers if s.get(part) and streams <= (s.get("maxStreams") or streams) and (rests.get(s["id"]) or 0) <= now]
+
+
+async def speed_test(cfg: dict, on_phase=lambda phase: None, rests: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """One speed test: its three parts in turn, each a row with the server that did it; and the
+    refusals met, {server, until}. `rests` (server id: until when it is left alone) is read and
+    kept up to date, so that a server that refused one part is not asked for the next."""
+    rests = {} if rests is None else rests
+    servers = cfg["servers"]
+
+    def download(server, size):
+        url, headers = download_url(server["down"], size)
+
+        async def one(session, i, got):
+            async with session.get(url, headers=headers) as res:
+                if res.status not in (200, 206):
+                    raise _refused(res)
+                async for chunk in res.content.iter_chunked(1 << 16):
+                    got[i] += min(len(chunk), size - got[i])
+                    if got[i] >= size:
+                        break  # a file larger than asked for: enough
+        return one
+
+    def upload(server):
+        whole = cfg["uploadBytes"]
+        piece = min(whole, server.get("upChunkBytes") or whole)
+        body = b"\x07" * piece
+
+        async def one(session, i, got):
+            while got[i] < whole:  # a server that takes only so much at once is sent several
+                n = min(piece, whole - got[i])
+                async with session.post(server["up"], data=body[:n], headers={"content-type": "application/octet-stream"}) as res:
+                    await res.read()
+                    if res.status != 200:
+                        raise _refused(res)
+                    got[i] += n
+        return one
+
+    refusals = []
+
+    async def part(kind, direction, streams, make):
+        tried = None
+        for server in able(servers, direction, rests, int(time.time() * 1000), streams):
+            tried = {**await _together(streams, cfg["maxSec"], make(server)), "server": server["id"]}
+            if not tried["refused"]:
+                return tried
+            until = int(time.time() * 1000) + int((tried["retryAfter"] or REST_SEC) * 1000)
+            rests[server["id"]] = until
+            refusals.append({"server": server["id"], "until": until, "seconds": int(tried["retryAfter"] or REST_SEC)})
+        if tried:
+            return {**tried, "kind": kind}
+        now = int(time.time() * 1000)  # every server able to is resting: nothing asked
+        return {"kind": kind, "streams": streams, "bytes": 0, "seconds": 0.0, "mbps": 0.0, "startTs": now, "endTs": now,
+                "error": "every server resting", "retryAfter": None, "refused": False, "server": None}
+
+    n, u = cfg["parallelStreams"], cfg["uploadStreams"]
     on_phase("downloading, one stream")
-    single = await _together(1, cfg["maxSec"], lambda s, i, g: download(s, i, g, cfg["singleBytes"]))
-    n = cfg["parallelStreams"]
+    single = await part("down-1", "down", 1, lambda s: download(s, cfg["singleBytes"]))
     on_phase(f"downloading, {n} at once")
-    parallel = await _together(n, cfg["maxSec"], lambda s, i, g: download(s, i, g, cfg["parallelBytes"]))
-    u = cfg["uploadStreams"]
+    parallel = await part(f"down-{n}", "down", n, lambda s: download(s, cfg["parallelBytes"]))
     on_phase(f"uploading, {u} at once")
-    up = await _together(u, cfg["maxSec"], upload)
-    return [{"kind": "down-1", **single}, {"kind": f"down-{n}", **parallel}, {"kind": f"up-{u}", **up}]
+    up = await part(f"up-{u}", "up", u, upload)
+    return [{**single, "kind": "down-1"}, {**parallel, "kind": f"down-{n}"}, {**up, "kind": f"up-{u}"}], refusals

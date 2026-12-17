@@ -45,11 +45,23 @@ DEFAULTS = {
         {"id": "google", "url": "https://www.google.com/generate_204"},
     ]},
     # `everyMin` 0 turns the speed tests off (a metered line). Each test moves about 165 MB:
-    # some 4 GB a day at 60, 16 GB at 15. Cloudflare refuses a line that asks too often (429).
+    # some 4 GB a day at 60, 16 GB at 15. A server refuses a line that asks too often (429), and
+    # the next of `servers` able to does that part instead: `down` is a download's address, with
+    # `{bytes}` or `{mb}` for its size or else a large file asked for its first bytes; `up`, where
+    # an upload is sent (none: that server only downloads); `upChunkBytes`, the most it takes at once;
+    # `maxStreams`, how many transfers at once it allows one line (more are refused).
     "speed": {
         "everyMin": 60, "firstAfterMin": 2, "maxSec": 30,
-        "downloadUrl": "https://speed.cloudflare.com/__down?bytes=", "uploadUrl": "https://speed.cloudflare.com/__up",
         "singleBytes": 25000000, "parallelStreams": 4, "parallelBytes": 25000000, "uploadStreams": 4, "uploadBytes": 10000000,
+        "servers": [
+            {"id": "cloudflare", "name": "Cloudflare", "down": "https://speed.cloudflare.com/__down?bytes={bytes}",
+             "up": "https://speed.cloudflare.com/__up"},
+            # A public LibreSpeed server (librespeed.org lists others): downloads and uploads, 4 MB at a time.
+            {"id": "clouvider", "name": "Clouvider (Frankfurt)", "down": "https://fra.speedtest.clouvider.net/backend/garbage.php?ckSize={mb}",
+             "up": "https://fra.speedtest.clouvider.net/backend/empty.php", "upChunkBytes": 4000000},
+            {"id": "hetzner", "name": "Hetzner (Falkenstein)", "down": "https://fsn1-speed.hetzner.com/1GB.bin", "up": None,
+             "maxStreams": 2},
+        ],
     },
     "system": {"everyMin": 5},
     "traceroute": {"host": "1.1.1.1", "maxHops": 8, "waitMs": 800},
@@ -99,7 +111,28 @@ def checked(cfg: dict) -> dict:
         v = cfg[k]["everyMin" if k == "speed" else "everySec"]
         _need(isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0, f"{k}.{'everyMin' if k == 'speed' else 'everySec'}", "must be 0 (off) or more.")
     _need(isinstance(cfg["internetTargets"], list) and cfg["internetTargets"], "internetTargets", "must list at least one address on the internet.")
+    _speed_servers(cfg["speed"])
     return cfg
+
+
+def _speed_servers(speed: dict) -> None:
+    for old in ("downloadUrl", "uploadUrl"):
+        _need(old not in speed, f"speed.{old}", "is no longer read: list the servers in speed.servers instead (see the README).")
+    servers = speed.get("servers")
+    _need(isinstance(servers, list) and servers, "speed.servers", "must list at least one server to test against.")
+    ids = set()
+    for i, s in enumerate(servers):
+        where = f"speed.servers[{i}]"
+        _need(isinstance(s, dict) and isinstance(s.get("id"), str) and s["id"].strip(), where, "must be {\"id\": ..., \"name\": ..., \"down\": ..., \"up\": ...}.")
+        _need(s["id"] not in ids, f"{where}.id", f"\"{s['id']}\" is given twice.")
+        ids.add(s["id"])
+        for k in ("down", "up"):
+            v = s.get(k)
+            _need(v is None or (isinstance(v, str) and v.startswith(("https://", "http://"))), f"{where}.{k}", "must be an http(s) address, or null.")
+        _need(s.get("down") or s.get("up"), where, "must have a \"down\" address, an \"up\" one, or both.")
+        for k, what in (("upChunkBytes", "a number of bytes above 0"), ("maxStreams", "a number of transfers above 0")):
+            c = s.get(k)
+            _need(c is None or (isinstance(c, int) and not isinstance(c, bool) and c > 0), f"{where}.{k}", f"must be {what}, or left out.")
 
 
 def derived(cfg: dict) -> dict:
@@ -144,4 +177,5 @@ def shown(cfg: dict) -> dict:
     """What the pages are told of the home's settings: the provider and the plan, no address."""
     isp = cfg["isp"]
     return {"isp": {k: isp[k] for k in ("name", "country", "letterLanguage")}, "plan": cfg["plan"],
-            "speedEveryMin": cfg["speed"]["everyMin"], "publicIpEverySec": cfg["publicIp"]["everySec"]}
+            "speedEveryMin": cfg["speed"]["everyMin"], "publicIpEverySec": cfg["publicIp"]["everySec"],
+            "speedServers": {s["id"]: s.get("name") or s["id"] for s in cfg["speed"]["servers"]}}

@@ -215,10 +215,11 @@ def aggregate(cfg, src, now=None):
         return r1(median(xs))
 
     speeds = []
-    for ts, kind, streams, bytes_, seconds, mbps, start_ts, end_ts, error, *_ in src.rows("speed"):
+    for ts, kind, streams, bytes_, seconds, mbps, start_ts, end_ts, error, *rest in src.rows("speed"):
         a, b = int(start_ts), int(end_ts)
         speeds.append({"t": int(ts), "kind": kind, "streams": int(streams), "bytes": int(bytes_), "seconds": _num(seconds),
-                       "mbps": _num(mbps), "error": error, "loadedRtt": rtt_in(a, b), "idleRtt": rtt_in(a - 5 * MIN, a - MIN)})
+                       "mbps": _num(mbps), "error": error, "server": (rest[0] or None) if rest else None,
+                       "loadedRtt": rtt_in(a, b), "idleRtt": rtt_in(a - 5 * MIN, a - MIN)})
     systems = [{"t": int(r[0]), "adapter": r[1], "status": r[2], "rx": _num(r[3]), "tx": _num(r[4]), "signal": _num(r[5]),
                 "ssid": r[6], "band": r[7], "channel": r[8]} for r in src.rows("system") if len(r) >= 9]
 

@@ -117,10 +117,16 @@
       dt.append(name);
       el("dd", {}, NW.speedCell(x[k]), dl);
     }
+    const names = S.site?.speedServers || {}, by = NW.servedBy(x.by, names);
+    if (by !== "–") el("p", { class: "nw-note" }, t("speedBy", { s: by }), box);
     // A download that did not work is no point on the chart: say why here, or the chart looks stuck.
-    const rest = S.speed?.restUntil;
-    if (rest && rest > now()) el("p", { class: "nw-note nw-rest" }, t("speedRest", { t: hm(rest) }), box);
-    else if (x.error && NW.reading(x.down) === null) el("p", { class: "nw-note nw-rest" }, t("speedDownFailed", { e: x.error }), box);
+    const resting = Object.entries(S.speed?.rests || {}).filter(([, until]) => until > now());
+    const others = Object.keys(names).filter((id) => !resting.some(([r]) => r === id));
+    for (const [id, until] of resting) {
+      const said = { s: names[id] || id, t: hm(until) };
+      el("p", { class: "nw-note nw-rest" }, others.length ? t("speedRestOther", { ...said, o: others.map((o) => names[o]).join(", ") }) : t("speedRest", said), box);
+    }
+    if (!resting.length && x.error && NW.reading(x.down) === null) el("p", { class: "nw-note nw-rest" }, t("speedDownFailed", { e: x.error }), box);
   }
 
   // ---- Speed: every test of the last 24 hours, drawn again only when there is a new one ----
@@ -137,8 +143,8 @@
     speedsDrawn = key;
     if (!tests.length) { $("speeds").replaceChildren(); $("speeds-table").replaceChildren(); return; }
     NW.speedPanels($("speeds"), tests, S.plan, stretch());
-    NW.folded($("speeds-table"), t("everyTest", { n: tests.length }), (c) => NW.table(c, [t("when"), t("colDown4"), t("colDown1"), t("colUp4")],
-      tests.slice().reverse().map((x) => [sameDay(x.ts) ? hm(x.ts) : NW.when(x.ts), NW.speedCell(x.down), NW.speedCell(x.single), NW.speedCell(x.up)]), [1, 2, 3]));
+    NW.folded($("speeds-table"), t("everyTest", { n: tests.length }), (c) => NW.table(c, [t("when"), t("colDown4"), t("colDown1"), t("colUp4"), t("colServer")],
+      tests.slice().reverse().map((x) => [sameDay(x.ts) ? hm(x.ts) : NW.when(x.ts), NW.speedCell(x.down), NW.speedCell(x.single), NW.speedCell(x.up), NW.servedBy(x.by, S.site?.speedServers)]), [1, 2, 3]));
   }
 
   // ---- Response time: the internet (median of its targets) and the router, a point a bucket ----

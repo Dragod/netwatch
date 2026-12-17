@@ -25,7 +25,8 @@ def build(cfg, days):
         src.close()
     data.update(dataDir=cfg["dataDir"], db=cfg["db"], days=days, outageAfterSec=cfg["outageAfterSec"],
                 tcpEverySec=cfg["tcp"]["everySec"], speedEveryMin=cfg["speed"]["everyMin"],
-                publicIpEverySec=cfg["publicIp"]["everySec"])
+                publicIpEverySec=cfg["publicIp"]["everySec"],
+                speedServers={s["id"]: s.get("name") or s["id"] for s in cfg["speed"]["servers"]})
     data["letter"] = letter(data)
     return data
 
